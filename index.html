@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Mobile CADGIS Pro v3.5</title>
+    <title>Mobile CADGIS Pro v3.6</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -525,7 +525,7 @@
         <div id="cm-info" style="background:#f4f6f7;padding:6px;border-radius:4px;margin-bottom:8px"></div>
         <div class="btn-row">
             <div><label>Eşleştirme yöntemi:</label><select id="cm-m"><option value="nearest">En yakın alım (konuma göre)</option><option value="id">Nokta No'ya göre</option></select></div>
-            <div><label>Eşleştirme yarıçapı (m):</label><input type="number" id="cm-rad" value="1" step="any" min="0"></div>
+            <div><label>Eşleştirme yarıçapı (m, 0=sınırsız):</label><input type="number" id="cm-rad" value="0" step="any" min="0"></div>
         </div>
         <div class="btn-row">
             <div><label>Konum toleransı (m):</label><input type="number" id="cm-ptol" value="0.05" step="any" min="0"></div>
@@ -545,7 +545,11 @@
                 <div><label>Ölçü çizgisi ofseti (m, 0=otomatik):</label><input type="number" id="cm-off" value="0" step="any" min="0"></div>
             </div>
             <div class="btn-row">
-                <div><label>Fark büyütme (0=otomatik, 1=kapalı, N=×N):</label><input type="number" id="cm-amp" value="0" step="any" min="0"></div>
+                <div><label>Çizim biçimi:</label><select id="cm-dstyle"><option value="between" selected>İki nokta arasına (ölçekli)</option><option value="dal">AutoCAD DAL (ofsetli)</option></select></div>
+                <div style="font-size:10px;color:#666;padding-top:14px">Yazı iki noktanın ortasında, çizgi doğrudan noktalar arasında çizilir; ok boyutu zoom'dan etkilenmez.</div>
+            </div>
+            <div class="btn-row">
+                <div><label>Fark büyütme (0=otomatik, 1=kapalı, N=×N):</label><input type="number" id="cm-amp" value="1" step="any" min="0"></div>
                 <div style="font-size:10px;color:#666;padding-top:14px">Çok küçük farklar (mm) ekranda turuncu ok olarak büyütülüp gerçek değer yazılır.</div>
             </div>
             <div class="btn-row">
@@ -588,7 +592,7 @@
 <div id="page-overlay">
     <div style="max-width: 1200px; margin: 0 auto; background: #2c2c2c; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #444; padding-bottom: 15px;">
-            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.5 - Kübaj ve Lojistik Motoru</h2>
+            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.6 - Kübaj ve Lojistik Motoru</h2>
             <button class="btn" style="background:var(--danger); width:auto; padding:8px 15px;" onclick="document.getElementById('page-overlay').style.display='none'">✖ EKRANI KAPAT</button>
         </div>
 
@@ -2702,7 +2706,7 @@ function cmInfo() {
 function runCompare() {
     const A = cmGroups[+$id('cm-a').value], B = cmGroups[+$id('cm-b').value];
     if (!A || !B || A === B) return alert('Birbirinden farklı iki grup seçin.');
-    const byId = $id('cm-m').value === 'id', rad = Math.abs(numIn('cm-rad', 1)) || 1, ptol = numIn('cm-ptol', 0.05), ztol = numIn('cm-ztol', 0.05);
+    const byId = $id('cm-m').value === 'id', rad0 = Math.abs(numIn('cm-rad', 0)), rad = rad0 || 1, ptol = numIn('cm-ptol', 0.05), ztol = numIn('cm-ztol', 0.05);
     const size = Math.max(6, numIn('cm-size', 11)), pairs = [], uA = new Set(), uB = new Set();
     if (byId) {
         const m = new Map(); B.l.forEach(p => { const k = String(p.srcId || p.id); if (!m.has(k)) m.set(k, p); });
@@ -2710,7 +2714,8 @@ function runCompare() {
     } else {
         const H = new Map(), key = (y, x) => Math.floor(y / rad) + '_' + Math.floor(x / rad), cand = [];
         B.l.forEach(p => { const k = key(p.y, p.x); if (!H.has(k)) H.set(k, []); H.get(k).push(p); });
-        A.l.forEach(a => { const cx = Math.floor(a.y / rad), cy = Math.floor(a.x / rad);
+        if (!rad0) knnPairs(A.l, B.l, 3, 0).forEach(q => cand.push([q.d, q.a, q.b]));   // sınırsız: en yakın komşu adayları
+        else A.l.forEach(a => { const cx = Math.floor(a.y / rad), cy = Math.floor(a.x / rad);
             for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = H.get((cx + i) + '_' + (cy + j));
                 if (l) l.forEach(b => { const d = Math.hypot(a.y - b.y, a.x - b.x); if (a !== b && d <= rad) cand.push([d, a, b]); }); } });
         cand.sort((u, v) => u[0] - v[0]);
@@ -2883,18 +2888,19 @@ function cmDal(quiet) {
     if (P.some(([a, b]) => isGeoPt(a) && isGeoPt(b))) return toast('DAL için metre (projeksiyonlu) koordinat gerekir.');
     if (!quiet && P.length > 600 && !confirm(`${P.length} ölçü çizilecek; yavaşlayabilir. Devam edilsin mi?`)) return;
     const size = Math.max(6, numIn('cm-size', 11)), dec = Math.max(0, Math.min(6, Math.floor(numIn('cm-dec', 3)))), off0 = Math.abs(numIn('cm-off', 0));
+    const bt = $id('cm-dstyle').value !== 'dal';   // iki nokta arasına çiz
     let n = 0;
     P.forEach(([a, b, bad]) => {
         const dy = b.y - a.y, dx = b.x - a.x, d = Math.hypot(dy, dx); if (d < 1e-9) return;
-        const sc = Math.pow(2, map.getZoom()), uy = dy / d, ux = dx / d, ny = -ux, nx = uy, off = off0 || Math.max(d * 0.2, 18 / sc), ext = off * 1.15, as = Math.min(Math.max(d / 5, 6 / sc), off * 0.6);
+        const sc = Math.pow(2, map.getZoom()), uy = dy / d, ux = dx / d, ny = -ux, nx = uy, off = bt ? 0 : (off0 || Math.max(d * 0.2, 18 / sc)), ext = off * 1.15, as = bt ? 9 / sc : Math.min(Math.max(d / 5, 6 / sc), off * 0.6);
         const c = bad ? '#ff5252' : '#00e5ff', pa = [a.x + nx * off, a.y + ny * off], pb = [b.x + nx * off, b.y + ny * off];
-        const ln = (u, v) => L.polyline([u, v], { color: c, weight: 1, interactive: false }).addTo(lyrDal);
-        ln([a.x + nx * off * 0.1, a.y + ny * off * 0.1], [a.x + nx * ext, a.y + ny * ext]);   // uzatma çizgileri
-        ln([b.x + nx * off * 0.1, b.y + ny * off * 0.1], [b.x + nx * ext, b.y + ny * ext]);
+        const ln = (u, v) => L.polyline([u, v], { color: c, weight: bt ? 2 : 1, interactive: false }).addTo(lyrDal);
+        if (!bt) ln([a.x + nx * off * 0.1, a.y + ny * off * 0.1], [a.x + nx * ext, a.y + ny * ext]);   // uzatma çizgileri
+        if (!bt) ln([b.x + nx * off * 0.1, b.y + ny * off * 0.1], [b.x + nx * ext, b.y + ny * ext]);
         ln(pa, pb);                                                                           // ölçü çizgisi
         const arrow = (q, dir) => L.polygon([q, [q[0] + ux * dir * as + nx * as / 3, q[1] + uy * dir * as + ny * as / 3], [q[0] + ux * dir * as - nx * as / 3, q[1] + uy * dir * as - ny * as / 3]],
             { color: c, weight: 1, fillColor: c, fillOpacity: 1, interactive: false }).addTo(lyrDal);
-        arrow(pa, 1); arrow(pb, -1);
+        if (!bt || d * sc >= 20) { arrow(pa, 1); arrow(pb, -1); }
         let ang = Math.atan2(ux, uy) * 180 / Math.PI; if (ang > 90 || ang < -90) ang += 180;  // yazı hep okunur yönde
         lblMk(lyrDal, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], `<div class="dal-txt" style="font-size:${size}px;color:${c};transform:rotate(${-ang}deg) translate(-50%,-110%)">${fmDist(d, dec)}</div>`);
         if (md === 'ab') {   // çok küçük farkı büyüt: A'dan A+Δ×k'ye turuncu ok, gerçek fark yazılı
