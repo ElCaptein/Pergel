@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Mobile CADGIS Pro v3.4</title>
+    <title>Mobile CADGIS Pro v3.5</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -545,6 +545,10 @@
                 <div><label>Ölçü çizgisi ofseti (m, 0=otomatik):</label><input type="number" id="cm-off" value="0" step="any" min="0"></div>
             </div>
             <div class="btn-row">
+                <div><label>Fark büyütme (0=otomatik, 1=kapalı, N=×N):</label><input type="number" id="cm-amp" value="0" step="any" min="0"></div>
+                <div style="font-size:10px;color:#666;padding-top:14px">Çok küçük farklar (mm) ekranda turuncu ok olarak büyütülüp gerçek değer yazılır.</div>
+            </div>
+            <div class="btn-row">
                 <div><label>En yakın nokta sayısı (k):</label><select id="cm-k"><option value="2" selected>2 nokta</option><option value="3">3 nokta</option><option value="1">1 nokta</option></select></div>
                 <div><label>Azami mesafe (m, 0=sınırsız):</label><input type="number" id="cm-kmax" value="0" step="any" min="0"></div>
             </div>
@@ -584,7 +588,7 @@
 <div id="page-overlay">
     <div style="max-width: 1200px; margin: 0 auto; background: #2c2c2c; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #444; padding-bottom: 15px;">
-            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.4 - Kübaj ve Lojistik Motoru</h2>
+            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.5 - Kübaj ve Lojistik Motoru</h2>
             <button class="btn" style="background:var(--danger); width:auto; padding:8px 15px;" onclick="document.getElementById('page-overlay').style.display='none'">✖ EKRANI KAPAT</button>
         </div>
 
@@ -681,6 +685,7 @@ function init() {
     lyrTool = L.layerGroup().addTo(map);
     lyrDal = L.layerGroup().addTo(map);
     map.on("contextmenu", () => { if (mode === "ruler") resetRuler(); });
+    let zt = null; map.on("zoomend", () => { clearTimeout(zt); zt = setTimeout(() => { if (lyrDal && lyrDal.getLayers().length && $id('cm-dal').value !== 'off') cmDal(true); }, 150); });
     map.setView([0, 0], 0);
 
     map.on('click', onMapClick);
@@ -2620,6 +2625,8 @@ function clearMeasCmp() {
     measCfg = null; cmpRes = null; if (lyrMeas) lyrMeas.clearLayers(); if (lyrCmp) lyrCmp.clearLayers(); if (lyrDal) lyrDal.clearLayers();
     ['ms-res', 'cm-res', 'cm-knn'].forEach(i => { const e = $id(i); if (e) e.innerHTML = ''; }); toast('Yazılar ve fark çizgileri temizlendi.');
 }
+const fmDist = (d, dec) => d < 1 ? fm(d * 1000, Math.max(1, Math.min(3, dec - 1))) + ' mm' : fm(d, dec) + ' m';
+const niceK = k => { const e = Math.pow(10, Math.floor(Math.log10(k))), m = k / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; };
 const lblMk = (layer, pos, html) => L.marker(pos, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html }) }).addTo(layer);
 
 // ---- Alımlar arası mesafe & açı ----
@@ -2720,7 +2727,7 @@ function runCompare() {
             L.polyline([[r.a.x, r.a.y], [r.b.x, r.b.y]], { color: c, weight: 2, interactive: false }).addTo(lyrCmp);
             L.circleMarker([r.a.x, r.a.y], { radius: 4, color: '#3498db', fillOpacity: 1, interactive: false }).addTo(lyrCmp);
             L.circleMarker([r.b.x, r.b.y], { radius: 4, color: '#f39c12', fillOpacity: 1, interactive: false }).addTo(lyrCmp);
-            if (lbl) lblMk(lyrCmp, [(r.a.x + r.b.x) / 2, (r.a.y + r.b.y) / 2], `<div class="meas-seg" style="font-size:${size}px;color:${c}">${fm(r.d2, 3)} m</div>`); });
+            if (lbl) lblMk(lyrCmp, [(r.a.x + r.b.x) / 2, (r.a.y + r.b.y) / 2], `<div class="meas-seg" style="font-size:${size}px;color:${c}">${fmDist(r.d2, 3)}</div>`); });
         A.l.filter(p => !uA.has(p)).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#9b59b6', fill: false, interactive: false }).addTo(lyrCmp));
         B.l.filter(p => !uB.has(p)).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#95a5a6', dashArray: '3 3', fill: false, interactive: false }).addTo(lyrCmp));
     }
@@ -2854,7 +2861,7 @@ function knnPairs(Aarr, Barr, k, maxR) {
 }
 // ---- DAL (hizalı ölçü) çizimi ----
 let lyrDal = null;
-function cmDal() {
+function cmDal(quiet) {
     if (!lyrDal) return; lyrDal.clearLayers();
     const md = $id('cm-dal').value; $id('cm-knn').innerHTML = ''; if (md === 'off') return;
     let P = [];
@@ -2874,12 +2881,12 @@ function cmDal() {
     else { const G = cmGroups[+$id(md === 'a' ? 'cm-a' : 'cm-b').value]; if (!G) return; for (let i = 1; i < G.l.length; i++) P.push([G.l[i - 1], G.l[i], false]); }
     if (!P.length) return toast('Ölçülendirilecek çift bulunamadı.');
     if (P.some(([a, b]) => isGeoPt(a) && isGeoPt(b))) return toast('DAL için metre (projeksiyonlu) koordinat gerekir.');
-    if (P.length > 600 && !confirm(`${P.length} ölçü çizilecek; yavaşlayabilir. Devam edilsin mi?`)) return;
+    if (!quiet && P.length > 600 && !confirm(`${P.length} ölçü çizilecek; yavaşlayabilir. Devam edilsin mi?`)) return;
     const size = Math.max(6, numIn('cm-size', 11)), dec = Math.max(0, Math.min(6, Math.floor(numIn('cm-dec', 3)))), off0 = Math.abs(numIn('cm-off', 0));
     let n = 0;
     P.forEach(([a, b, bad]) => {
         const dy = b.y - a.y, dx = b.x - a.x, d = Math.hypot(dy, dx); if (d < 1e-9) return;
-        const uy = dy / d, ux = dx / d, ny = -ux, nx = uy, off = off0 || d * 0.2, ext = off * 1.15, as = Math.min(d / 5, off * 0.6);
+        const sc = Math.pow(2, map.getZoom()), uy = dy / d, ux = dx / d, ny = -ux, nx = uy, off = off0 || Math.max(d * 0.2, 18 / sc), ext = off * 1.15, as = Math.min(Math.max(d / 5, 6 / sc), off * 0.6);
         const c = bad ? '#ff5252' : '#00e5ff', pa = [a.x + nx * off, a.y + ny * off], pb = [b.x + nx * off, b.y + ny * off];
         const ln = (u, v) => L.polyline([u, v], { color: c, weight: 1, interactive: false }).addTo(lyrDal);
         ln([a.x + nx * off * 0.1, a.y + ny * off * 0.1], [a.x + nx * ext, a.y + ny * ext]);   // uzatma çizgileri
@@ -2889,10 +2896,21 @@ function cmDal() {
             { color: c, weight: 1, fillColor: c, fillOpacity: 1, interactive: false }).addTo(lyrDal);
         arrow(pa, 1); arrow(pb, -1);
         let ang = Math.atan2(ux, uy) * 180 / Math.PI; if (ang > 90 || ang < -90) ang += 180;  // yazı hep okunur yönde
-        lblMk(lyrDal, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], `<div class="dal-txt" style="font-size:${size}px;color:${c};transform:rotate(${-ang}deg) translate(-50%,-110%)">${fm(d, dec)}</div>`);
+        lblMk(lyrDal, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], `<div class="dal-txt" style="font-size:${size}px;color:${c};transform:rotate(${-ang}deg) translate(-50%,-110%)">${fmDist(d, dec)}</div>`);
+        if (md === 'ab') {   // çok küçük farkı büyüt: A'dan A+Δ×k'ye turuncu ok, gerçek fark yazılı
+            const kU = numIn('cm-amp', 0), px = d * sc; let k = kU > 0 ? kU : (px < 40 ? Math.min(40 / px, 1e7) : 1);
+            if (kU === 1) k = 1;
+            if (k > 1.01) {
+                k = niceK(k); const e = [a.x + dx * k, a.y + dy * k], hl = 9 / sc, dzz = Math.abs((b.z || 0) - (a.z || 0));
+                L.polyline([[a.x, a.y], e], { color: '#ffa000', weight: 2, interactive: false }).addTo(lyrDal);
+                L.polygon([e, [e[0] - ux * hl + nx * hl / 3, e[1] - uy * hl + ny * hl / 3], [e[0] - ux * hl - nx * hl / 3, e[1] - uy * hl - ny * hl / 3]], { color: '#ffa000', weight: 1, fillColor: '#ffa000', fillOpacity: 1, interactive: false }).addTo(lyrDal);
+                L.circleMarker([a.x, a.y], { radius: 3, color: '#3498db', fillOpacity: 1, interactive: false }).addTo(lyrDal);
+                lblMk(lyrDal, e, `<div class="meas-ang" style="font-size:${size}px;color:#ffb74d">Δ ${fmDist(d, dec)} (×${k})${dzz > 0 ? ' · ΔZ ' + fmDist(dzz, dec) : ''}</div>`);
+            }
+        }
         n++;
     });
-    toast(`${n} adet DAL (hizalı ölçü) çizildi.`);
+    if (!quiet) toast(`${n} adet DAL (hizalı ölçü) çizildi.`);
     return n > 0;
 }
 
