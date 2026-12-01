@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Mobile CADGIS Pro v2.9 Vanilya</title>
+    <title>Mobile CADGIS Pro v3.3</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -163,6 +163,12 @@
         #toast{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.88);color:#fff;padding:8px 14px;border-radius:8px;font-size:12px;z-index:9500;max-width:92vw;text-align:center;pointer-events:none}
         .pr-tbl th,.pr-tbl td{border:1px solid #ddd;padding:3px 5px;white-space:nowrap}
         .sidebar label{cursor:pointer}
+        .meas-seg,.meas-ang{white-space:nowrap;text-align:center;font-family:monospace;font-weight:bold;line-height:1.15;pointer-events:none;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+        .meas-seg{transform:translate(-50%,-50%);color:#ffeaa7}
+        .meas-ang{transform:translate(8px,-110%);color:#81ecec}
+        .modal-content input[type=checkbox]{width:auto;margin:0 6px 0 0}
+        .dal-txt{position:absolute;left:0;top:0;transform-origin:0 0;white-space:nowrap;font-family:monospace;font-weight:bold;line-height:1;pointer-events:none;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+        .modal-content select{width:100%;padding:5px;margin:4px 0 8px}
         @media (max-width:768px){ #poly-info{bottom:calc(30vh + 42px);font-size:11px} }
     </style>
 </head>
@@ -244,6 +250,37 @@
         </div>
     </div>
 
+    <!-- AKORDİYON: SAHA & JEODEZİ ARAÇLARI -->
+    <div class="accordion-item">
+        <div class="accordion-header active">🧰 SAHA & JEODEZİ ARAÇLARI</div>
+        <div class="accordion-content show">
+            <div class="btn-row">
+                <button id="btn-ruler" class="btn btn-small" style="background:#e84393" onclick="setMode('ruler')">📏 CETVEL (mesafe+alan)</button>
+                <button id="btn-elev" class="btn btn-small" style="background:#2c7a7b" onclick="setMode('elev')">⛰️ KOT SORGULA (TIN)</button>
+            </div>
+            <button class="btn btn-small" style="background:#d35400" onclick="polarPoint()">🧭 POLAR NOKTA (istasyon + azimut + mesafe)</button>
+            <button class="btn btn-small" style="background:#8e44ad" onclick="transformAll()">🔄 TOPLU ÖTELE / DÖNDÜR / ÖLÇEKLE</button>
+            <div class="btn-row">
+                <button class="btn btn-small" style="background:#c0392b" onclick="findDupes()">👯 ÇİFT NOKTA BUL/SİL</button>
+                <button class="btn btn-small" style="background:#2980b9" onclick="renumberPts()">🔢 YENİDEN NUMARALA</button>
+            </div>
+            <div style="font-size:10px;color:#888">Cetvel: tıkla, sağ tık sıfırla. Kot sorgu: noktalardan oluşan üçgen ağında enterpolasyon.</div>
+        </div>
+    </div>
+
+    <!-- AKORDİYON: MUKAYESE & ALIM -->
+    <div class="accordion-item">
+        <div class="accordion-header active">🔍 MUKAYESE & ALIM</div>
+        <div class="accordion-content show">
+            <button class="btn" style="background:#8e44ad" onclick="openCmpModal()">🔍 MUKAYESE MODU (iki alım grubunu karşılaştır)</button>
+            <button class="btn" style="background:#16a085" onclick="openMeasModal()">🖨️ ALIMLAR ARASI MESAFE & AÇI YAZDIR</button>
+            <div class="btn-row">
+                <button class="btn btn-small" style="background:#2980b9" onclick="countAlim()">🔢 ALIM SAYISINI BUL</button>
+                <button class="btn btn-small" style="background:#7f8c8d" onclick="clearMeasCmp()">🧹 YAZI/FARK TEMİZLE</button>
+            </div>
+        </div>
+    </div>
+
     <!-- AKORDİYON: POLİGON / KAPALI OBJELER -->
     <div class="accordion-item">
         <div class="accordion-header active">⬠ POLİGON / KAPALI OBJELER</div>
@@ -281,7 +318,7 @@
         <div class="accordion-content">
             <div class="style-control">
                 <span>Nokta Boyutu:</span>
-                <input type="range" id="ptSize" min="4" max="20" value="8" oninput="renderStylesOnly()">
+                <input type="range" id="ptSize" min="4" max="20" value="8" oninput="renderStylesOnly()" onchange="render()">
                 <input type="color" id="ptColor" value="#3498db" onchange="renderStylesOnly()">
             </div>
             <div class="style-control">
@@ -441,6 +478,90 @@
     </div>
 </div>
 
+<!-- ALIM MESAFE & AÇI MODAL -->
+<div id="measModal" class="modal">
+    <div class="modal-content" style="width:440px;max-height:92vh;overflow:auto">
+        <h3>🖨️ Alımlar Arası Mesafe & Açı</h3>
+        <label>Alım grubu:</label>
+        <select id="ms-src" onchange="msInfo()"></select>
+        <div id="ms-info" style="background:#f4f6f7;padding:6px;border-radius:4px;margin-bottom:8px"></div>
+        <label>Kaç alım için yazdırılsın? (listenin başından itibaren)</label>
+        <input type="number" id="ms-n" min="2" value="2">
+        <div class="btn-row">
+            <div><label>Yazı boyutu (px):</label><input type="number" id="ms-size" min="6" max="60" value="12"></div>
+            <div><label>Ondalık basamak:</label><input type="number" id="ms-dec" min="0" max="6" value="2"></div>
+        </div>
+        <div class="btn-row">
+            <div><label>Açı birimi:</label><select id="ms-unit"><option value="deg">Derece (°)</option><option value="grad">Grad</option><option value="dms">D°M′S″</option></select></div>
+            <div><label>Mesafe türü:</label><select id="ms-dt"><option value="2">Yatay (2B)</option><option value="3">Eğik (3B)</option></select></div>
+        </div>
+        <label style="display:block;margin-bottom:5px"><input type="checkbox" id="ms-dist" checked>Mesafeyi yaz</label>
+        <label style="display:block;margin-bottom:5px"><input type="checkbox" id="ms-az" checked>Azimutu (yön açısı) yaz</label>
+        <label style="display:block;margin-bottom:5px"><input type="checkbox" id="ms-ang">Köşe açısını yaz (iki kenar arası)</label>
+        <label style="display:block;margin-bottom:5px"><input type="checkbox" id="ms-close">Kapalı hat (son alım → ilk alım)</label>
+        <label style="display:block;margin-bottom:8px"><input type="checkbox" id="ms-line" checked>Alımları kesikli çizgiyle birleştir</label>
+        <div class="btn-row">
+            <button class="btn" style="background:var(--success)" onclick="runMeas()">🖨️ YAZDIR</button>
+            <button class="btn" style="background:#7f8c8d" onclick="clearMeasCmp()">🧹 TEMİZLE</button>
+        </div>
+        <div id="ms-res"></div>
+        <button class="btn" style="background:var(--danger);margin-top:6px" onclick="$id('measModal').style.display='none'">Kapat</button>
+    </div>
+</div>
+
+<!-- MUKAYESE MODAL -->
+<div id="cmpModal" class="modal">
+    <div class="modal-content" style="width:780px;max-width:96%;max-height:92vh;overflow:auto">
+        <h3>🔍 Mukayese Modu</h3>
+        <div class="btn-row">
+            <div><label>A grubu (referans):</label><select id="cm-a" onchange="cmInfo()"></select></div>
+            <div><label>B grubu (karşılaştırılan):</label><select id="cm-b" onchange="cmInfo()"></select></div>
+        </div>
+        <div id="cm-info" style="background:#f4f6f7;padding:6px;border-radius:4px;margin-bottom:8px"></div>
+        <div class="btn-row">
+            <div><label>Eşleştirme yöntemi:</label><select id="cm-m"><option value="nearest">En yakın alım (konuma göre)</option><option value="id">Nokta No'ya göre</option></select></div>
+            <div><label>Eşleştirme yarıçapı (m):</label><input type="number" id="cm-rad" value="1" step="any" min="0"></div>
+        </div>
+        <div class="btn-row">
+            <div><label>Konum toleransı (m):</label><input type="number" id="cm-ptol" value="0.05" step="any" min="0"></div>
+            <div><label>Kot toleransı ΔZ (m):</label><input type="number" id="cm-ztol" value="0.05" step="any" min="0"></div>
+        </div>
+        <div class="btn-row">
+            <div><label>Yazı boyutu (px):</label><input type="number" id="cm-size" value="11" min="6" max="60"></div>
+            <div style="padding-top:18px">
+                <label style="display:block;margin-bottom:4px"><input type="checkbox" id="cm-draw" checked>Farkları haritada çiz</label>
+                <label style="display:block"><input type="checkbox" id="cm-lbl">Mesafeyi haritaya yaz</label>
+            </div>
+        </div>
+        <div style="border:1px solid #ccd;padding:6px;border-radius:4px;margin-bottom:8px">
+            <b>📐 Ekrana çizdir (AutoCAD DAL – hizalı ölçü)</b>
+            <div class="btn-row">
+                <div><label>Ölçülendirilecek:</label><select id="cm-dal"><option value="ab" selected>Eşleşen A–B farkları</option><option value="a">A grubu ardışık alımlar arası</option><option value="b">B grubu ardışık alımlar arası</option><option value="knn">A → B en yakın k nokta (2-3)</option><option value="off">Kapalı</option></select></div>
+                <div><label>Ölçü çizgisi ofseti (m, 0=otomatik):</label><input type="number" id="cm-off" value="0" step="any" min="0"></div>
+            </div>
+            <div class="btn-row">
+                <div><label>En yakın nokta sayısı (k):</label><select id="cm-k"><option value="2" selected>2 nokta</option><option value="3">3 nokta</option><option value="1">1 nokta</option></select></div>
+                <div><label>Azami mesafe (m, 0=sınırsız):</label><input type="number" id="cm-kmax" value="0" step="any" min="0"></div>
+            </div>
+            <label style="display:block;margin-bottom:6px"><input type="checkbox" id="cm-knn-nn">Komşu noktalar arası mesafeleri de çiz</label>
+            <div class="btn-row">
+                <div><label>Ondalık basamak:</label><input type="number" id="cm-dec" value="3" min="0" max="6"></div>
+                <div style="padding-top:18px"><button class="btn btn-small" style="background:#00838f" onclick="cmDal()">📐 DAL ÇİZ</button></div>
+            </div>
+        </div>
+        <div class="btn-row">
+            <button class="btn" style="background:var(--success)" onclick="runCompare()">▶ MUKAYESE ET</button>
+            <button class="btn" style="background:#2980b9" onclick="cmShowMap()">🗺️ HARİTADA GÖSTER</button>
+        </div>
+        <div id="cm-res"></div>
+        <div id="cm-knn"></div>
+        <div class="btn-row" style="margin-top:6px">
+            <button class="btn" style="background:#27ae60" onclick="cmCSV()">📄 CSV İNDİR</button>
+            <button class="btn" style="background:var(--danger)" onclick="$id('cmpModal').style.display='none'">Kapat</button>
+        </div>
+    </div>
+</div>
+
 <!-- POLİGON RAPOR MODAL -->
 <div id="polyReport" class="modal">
     <div class="modal-content" style="width:820px;max-width:96%;max-height:90vh;overflow:auto">
@@ -458,7 +579,7 @@
 <div id="page-overlay">
     <div style="max-width: 1200px; margin: 0 auto; background: #2c2c2c; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #444; padding-bottom: 15px;">
-            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CAD Pro v2.6 - Kübaj ve Lojistik Motoru</h2>
+            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.3 - Kübaj ve Lojistik Motoru</h2>
             <button class="btn" style="background:var(--danger); width:auto; padding:8px 15px;" onclick="document.getElementById('page-overlay').style.display='none'">✖ EKRANI KAPAT</button>
         </div>
 
@@ -544,11 +665,16 @@ let loadedFileCount = 0;
 
 // --- BAŞLATMA ---
 function init() {
-    map = L.map('map', { crs: L.CRS.Simple, minZoom: -10, maxZoom: 20, zoomControl: false, preferCanvas: true });
+    map = L.map('map', { crs: L.CRS.Simple, minZoom: -10, maxZoom: 20, zoomControl: false, renderer: L.canvas({ tolerance: 6 }) });
     lyrPoly = L.layerGroup().addTo(map);
     lyrLns = L.layerGroup().addTo(map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
     lyrPts = L.layerGroup().addTo(map);
+    lyrCmp = L.layerGroup().addTo(map);
+    lyrMeas = L.layerGroup().addTo(map);
+    lyrTool = L.layerGroup().addTo(map);
+    lyrDal = L.layerGroup().addTo(map);
+    map.on("contextmenu", () => { if (mode === "ruler") resetRuler(); });
     map.setView([0, 0], 0);
 
     map.on('click', onMapClick);
@@ -594,6 +720,7 @@ function render() {
     filterTable();
     refreshPolyList();
     updatePolyInfo();
+    drawMeas();
 }
 
 function renderTableRows(ptsToRender) {
@@ -629,7 +756,7 @@ function renderTableRows(ptsToRender) {
         if (layerVis[t.layer] === false) return;
         const esc = String(t.text).replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
         L.marker([t.x, t.y], { interactive: false, icon: L.divIcon({ className: 'dxf-txt', iconSize: [0, 0],
-            html: `<span data-h="${t.h||0}" style="position:absolute;left:0;bottom:0;line-height:1;transform-origin:0 100%;transform:rotate(${-(t.rot||0)}deg);color:${t.color||'#cfd8dc'};font:10px monospace;white-space:nowrap;text-shadow:0 0 2px #000">${esc}</span>` }) }).addTo(lyrLns);
+            html: `<span data-h="${t.h||0}" data-px="${t.px||0}" style="position:absolute;left:0;bottom:0;line-height:1;transform-origin:0 100%;transform:rotate(${-(t.rot||0)}deg);color:${t.color||'#cfd8dc'};font:10px monospace;white-space:nowrap;text-shadow:0 0 2px #000">${esc}</span>` }) }).addTo(lyrLns);
     });
     updateTextSizes();
 
@@ -651,11 +778,11 @@ function renderTableRows(ptsToRender) {
         else if(lblMode === 'both') lblText = `${p.id}\n${p.z}`;
         
         if(lblMode !== 'none') {
-            marker.bindTooltip(String(lblText), { permanent: true, direction: "top", className: "cad-label", offset: [0, -pSize/2] });
+            marker.bindTooltip(escH(lblText).replace(/\n/g, '<br>'), { permanent: true, direction: "top", className: "cad-label", offset: [0, -pSize/2] });
         }
 
         marker.on('dragstart', (e) => {
-            dragStartPos = e.target.getLatLng();
+            pushUndo(); dragStartPos = e.target.getLatLng();
             document.getElementById('delta-box').style.display = 'block';
             highlightRow(i);
         });
@@ -679,6 +806,7 @@ function renderTableRows(ptsToRender) {
 
         marker.on('click', (e) => {
             L.DomEvent.stopPropagation(e);
+            if (mode === 'ruler' || mode === 'elev') { toolClick({ latlng: L.latLng(p.x, p.y) }); return; }
             if (mode === 'delPt') { deletePoint(i); return; }
             if (mode === 'line') { handleLineClick(p); return; }
             if (mode === 'calcDist') { handleCalcDistClick(p); return; }
@@ -694,11 +822,11 @@ function renderTableRows(ptsToRender) {
         tr.id = `row-${i}`;
         tr.innerHTML = `
             <td><input type="checkbox" class="pt-cb" data-idx="${i}"></td>
-            <td><input class="coord-inp" value="${p.id}" onchange="pts[${i}].id=this.value;render()"></td>
+            <td><input class="coord-inp" value="${escH(p.id)}" onchange="pts[${i}].id=this.value;render()"></td>
             <td><input id="iy-${i}" class="coord-inp" type="number" step="0.001" value="${p.y.toFixed(3)}" onchange="updatePtFromTable(${i}, 'y', this.value)"></td>
             <td><input id="ix-${i}" class="coord-inp" type="number" step="0.001" value="${p.x.toFixed(3)}" onchange="updatePtFromTable(${i}, 'x', this.value)"></td>
-            <td><input class="coord-inp" type="number" step="0.001" value="${p.z}" onchange="pts[${i}].z=parseFloat(this.value);render()"></td>
-            <td>${p.fileTag ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.fileColor};margin-right:3px;"></span><span title="${p.fileTag}" style="font-size:9px;">${p.fileTag.length>10?p.fileTag.slice(0,9)+'…':p.fileTag}</span>` : ''}</td>
+            <td><input class="coord-inp" type="number" step="0.001" value="${p.z}" onchange="pts[${i}].z=parseFloat(this.value)||0;render()"></td>
+            <td>${p.fileTag ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.fileColor};margin-right:3px;"></span><span title="${escH(p.fileTag)}" style="font-size:9px;">${p.fileTag.length>10?p.fileTag.slice(0,9)+'…':p.fileTag}</span>` : ''}</td>
             <td><button onclick="deletePoint(${i})" style="color:red;border:none;background:none;cursor:pointer;">🗑️</button></td>
         `;
         tBody.appendChild(tr);
@@ -720,6 +848,7 @@ function renderStylesOnly() {
 
 function updateConnectedLines(pointObj) {
     polyLiveUpdate(pointObj);
+    if (measCfg && measCfg.nodes.includes(pointObj)) drawMeas();
     lns.forEach(l => {
         if (l.from === pointObj || l.to === pointObj) {
             if(l.leafletPoly) { l.leafletPoly.setLatLngs([[l.from.x, l.from.y], [l.to.x, l.to.y]]); }
@@ -764,7 +893,7 @@ function deleteSelectedPoints() {
 
 // --- MANUEL NOKTA & KOT OFSET ---
 function openManualPointModal() {
-    document.getElementById('m-id').value = "P" + (pts.length + 1);
+    document.getElementById('m-id').value = newPid();
     document.getElementById('m-y').value = "";
     document.getElementById('m-x').value = "";
     document.getElementById('m-z').value = "0";
@@ -774,7 +903,7 @@ function openManualPointModal() {
 function closeManualPointModal() { document.getElementById('manualPointModal').style.display = 'none'; }
 
 function saveManualPoint() {
-    const id = document.getElementById('m-id').value || ("P" + (pts.length + 1));
+    const id = document.getElementById('m-id').value || (newPid());
     const y = parseFloat(document.getElementById('m-y').value);
     const x = parseFloat(document.getElementById('m-x').value);
     const z = parseFloat(document.getElementById('m-z').value) || 0;
@@ -835,8 +964,9 @@ function handleCalcDistClick(p) {
 // --- OTOMATİK HAT ALGORİTMALARI ---
 function autoLink(type) {
     if(pts.length < 2) return alert("En az 2 nokta gerekli!");
-    lns = []; 
     if(type === 'seq') {
+        if(lns.length && !confirm('Mevcut hatlar silinip yerine sıralı hatlar çizilsin mi?')) return;
+        lns = [];
         for(let i=0; i < pts.length - 1; i++) lns.push({ from: pts[i], to: pts[i+1] });
         alert("Noktalar liste sırasına göre bağlandı.");
     } 
@@ -846,6 +976,9 @@ function autoLink(type) {
         if(minStr === null || maxStr === null) return;
         const minDist = parseFloat(minStr);
         const maxDist = parseFloat(maxStr);
+        if(isNaN(minDist) || isNaN(maxDist)) return alert('Geçersiz mesafe değeri!');
+        if(lns.length && !confirm('Mevcut hatlar silinip yerine yeni hatlar çizilsin mi?')) return;
+        lns = [];
 
         let unvisited = [...pts];
         let current = unvisited.shift();
@@ -876,7 +1009,7 @@ function autoLink(type) {
 
 // --- STANDART İŞLEMLER ---
 function setMode(m) {
-    cancelPolyDraft(); splitLineNodes = [];
+    cancelPolyDraft(); splitLineNodes = []; resetRuler();
     mode = (mode === m) ? 'idle' : m;
     lineStartPt = null; circleCenter = null;
     distSelectedPts = [];
@@ -885,14 +1018,15 @@ function setMode(m) {
 }
 
 function onMapClick(e) {
+    if (mode === 'ruler' || mode === 'elev') return toolClick(e);
     if(mode === 'add') {
         pushUndo(); const ll = snapLatLng(e.latlng);
-        pts.push({ id: "P" + (pts.length + 1), y: ll.lng, x: ll.lat, z: 0 });
+        pts.push({ id: newPid(), y: ll.lng, x: ll.lat, z: 0 });
         render(); highlightRow(pts.length - 1);
     } else if(mode === 'poly') {
         const ll = snapLatLng(e.latlng);
         let p = findNodeAt(ll.lat, ll.lng);
-        if(!p) { pushUndo(); p = { id: "P" + (pts.length + 1), y: ll.lng, x: ll.lat, z: 0 }; pts.push(p); render(); }
+        if(!p) { pushUndo(); p = { id: newPid(), y: ll.lng, x: ll.lat, z: 0 }; pts.push(p); render(); }
         handlePolyClick(p);
     } else if(mode === 'splitLine') {
         const ll = snapLatLng(e.latlng);
@@ -904,8 +1038,9 @@ function onMapClick(e) {
         circleCenter = null; render();
     } else if(mode === 'text') {
         const t = prompt("Yazı:"); if(!t) return;
+        const sz = parseFloat(String(prompt("Yazı boyutu (px):", "12")).replace(",", ".")) || 12;
         pushUndo(); const ll = snapLatLng(e.latlng);
-        txts.push({ y: ll.lng, x: ll.lat, text: t, layer: 'YAZI', h: 0, rot: 0, color: null });
+        txts.push({ y: ll.lng, x: ll.lat, text: t, layer: 'YAZI', h: 0, px: sz, rot: 0, color: null });
         regLayers({}, new Set(['YAZI'])); render();
     }
 }
@@ -914,7 +1049,7 @@ function handleLineClick(p) {
     if(!lineStartPt) {
         lineStartPt = p; alert(`${p.id} seçildi. Hedef noktayı seçin.`);
     } else {
-        if(lineStartPt !== p) lns.push({ from: lineStartPt, to: p });
+        if(lineStartPt !== p && !lns.some(l => (l.from === lineStartPt && l.to === p) || (l.from === p && l.to === lineStartPt))) lns.push({ from: lineStartPt, to: p });
         lineStartPt = null; render();
     }
 }
@@ -942,7 +1077,7 @@ function zoomAll() {
     const mx = med(all.map(a => a[0])), my = med(all.map(a => a[1]));
     let use = all.filter(a => Math.abs(a[0] - mx) < 50000 && Math.abs(a[1] - my) < 50000); // 0,0 gibi yerel profil çizimlerini dışarıda bırak
     if (!use.length) use = all;
-    map.fitBounds(L.latLngBounds(use).pad(0.1));
+    const bb = L.latLngBounds(use); if (bb.getNorthEast().equals(bb.getSouthWest())) map.setView(bb.getCenter(), 6); else map.fitBounds(bb.pad(0.1));
 }
 
 // --- DOSYA YÖNETİMİ VE PARSERLAR ---
@@ -1059,7 +1194,7 @@ function processImportedPoints(tempArr, fileName) {
     const color = fileColorPalette[loadedFileCount % fileColorPalette.length];
     loadedFileCount++;
 
-    tempArr.forEach(p => { p.fileTag = fileName; p.fileColor = color; });
+    tempArr.forEach(p => { p.fileTag = fileName; p.fileColor = color; p.srcId = p.id; });
 
     const existingIds = new Set(pts.map(p => p.id));
     tempArr.forEach(p => {
@@ -1071,9 +1206,9 @@ function processImportedPoints(tempArr, fileName) {
 }
 
 function clearAllPoints() {
-    if(!pts.length) return;
+    if(!pts.length && !lns.length && !polys.length && !txts.length) return;
     if(confirm(`Ekrandaki TÜM noktalar (${pts.length} adet) ve hatlar silinsin mi?`)) {
-        pts = []; lns = []; txts = []; polys = []; selPoly = null; areaProj = null; loadedFileCount = 0;
+        pts = []; lns = []; txts = []; polys = []; selPoly = null; areaProj = null; loadedFileCount = 0; measCfg = null; cmpRes = null; if (lyrCmp) lyrCmp.clearLayers(); if (lyrDal) lyrDal.clearLayers();
         render();
     }
 }
@@ -1087,7 +1222,7 @@ function parseExcel(arrayBuffer, targetArray) {
 
         rows.forEach((row, i) => {
             if(!row || row.length < 2) return;
-            if(i === 0 && (String(row[0]).match(/[a-zA-Z]/) || String(row[1]).match(/[a-zA-Z]/))) return; 
+            if(i === 0 && isNaN(parseFloat(String(row[1]).replace(',', '.'))) && isNaN(parseFloat(String(row[2]).replace(',', '.')))) return; 
 
             let id = row[0] !== undefined ? String(row[0]) : "P" + (targetArray.length + 1);
             let y = parseFloat(row[1]);
@@ -1143,7 +1278,7 @@ function setAllLayers(v) { Object.keys(layerVis).forEach(n => layerVis[n] = v); 
 function updateTextSizes() {
     if (!map) return; const s = Math.pow(2, map.getZoom());
     document.querySelectorAll('.dxf-txt span').forEach(sp => {
-        const h = parseFloat(sp.dataset.h) || 0, px = h ? h*s : 10;
+        const h = parseFloat(sp.dataset.h) || 0, px = h ? h*s : (parseFloat(sp.dataset.px) || 10);
         sp.style.display = px < 4 ? 'none' : ''; sp.style.fontSize = Math.min(px, 300) + 'px';
     });
 }
@@ -1157,13 +1292,13 @@ function snapshot() {
     const idx = new Map(), P = [], add = o => { if (!idx.has(o)) { idx.set(o, P.length); P.push(o); } return idx.get(o); };
     pts.forEach(add);
     const Ls = lns.map(l => ({ ...l, leafletPoly: undefined, from: add(l.from), to: add(l.to) }));
-    const Qs = polys.map(q => ({ ...q, pts: q.pts.map(add) })); return { Q: Qs, P: P.map(o => ({ ...o, leafletMarker: undefined })), n: pts.length, L: Ls, T: txts.slice() };
+    const Qs = polys.map(q => ({ ...q, pts: q.pts.map(add) })); return { Q: Qs, P: P.map(o => ({ ...o, leafletMarker: undefined })), n: pts.length, L: Ls, T: txts.map(t => ({ ...t })) };
 }
 function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 15) undoStack.shift(); }
 function undo() {
     const s = undoStack.pop(); if (!s) return alert("Geri alınacak işlem yok.");
     const P = s.P.map(o => ({ ...o }));
-    pts = P.slice(0, s.n); lns = s.L.map(l => ({ ...l, from: P[l.from], to: P[l.to] })); txts = s.T; polys = (s.Q || []).map(q => ({ ...q, pts: q.pts.map(i => P[i]) })); render();
+    pts = P.slice(0, s.n); lns = s.L.map(l => ({ ...l, from: P[l.from], to: P[l.to] })); txts = s.T.map(t => ({ ...t })); polys = (s.Q || []).map(q => ({ ...q, pts: q.pts.map(i => P[i]) })); render();
 }
 // --- Snap (uç nokta yakalama) ---
 function snapLatLng(ll) {
@@ -1351,89 +1486,30 @@ function parseDXF(dxfText, targetArray, targetLines) {
     return stat;
 }
 
-function parseTextData(data, targetArray, format) {
-    data.split('\n').forEach(line => {
+function splitRow(line) {
+    let t;
+    if (line.includes(';')) t = line.split(';');
+    else if (line.includes('\t')) t = line.split('\t');
+    else if (/,\s|\s,/.test(line)) t = line.split(/\s*,\s*/);
+    else if (/\s/.test(line)) t = line.split(/\s+/);
+    else t = line.split(',');
+    return t.map(x => x.trim().replace(',', '.')).filter(x => x !== '');
+}
+function parseTextData(data, targetArray, format, isCsv) {
+    data.split(/\r?\n/).forEach((line, li) => {
         line = line.trim();
-        if(!line || line.startsWith('#') || line.startsWith('//')) return;
-        let d = line.replace(/,/g, '.').split(/\s+/);
-        if(d.length >= 2) {
-            let id, col1, col2, z = 0;
-            let firstNum = parseFloat(d[0]);
-            if(isNaN(firstNum)) {
-                id = d[0];
-                col1 = parseFloat(d[1]);
-                col2 = parseFloat(d[2]);
-                if(d.length >= 4) z = parseFloat(d[3]);
-            } else {
-                if(d.length >= 4) {
-                    id = d[0];
-                    col1 = parseFloat(d[1]);
-                    col2 = parseFloat(d[2]);
-                    z = parseFloat(d[3]);
-                } else if(d.length === 3) {
-                    col1 = parseFloat(d[0]);
-                    col2 = parseFloat(d[1]);
-                    z = parseFloat(d[2]);
-                    id = "P" + (targetArray.length + 1);
-                } else {
-                    col1 = parseFloat(d[0]);
-                    col2 = parseFloat(d[1]);
-                    id = "P" + (targetArray.length + 1);
-                }
-            }
-            if(!isNaN(col1) && !isNaN(col2)) {
-                if(isNaN(z)) z = 0;
-                let y_east = (format === 'YXZ') ? col1 : col2;
-                let x_north = (format === 'YXZ') ? col2 : col1;
-                targetArray.push({ id: String(id), y: y_east, x: x_north, z: z });
-            }
-        }
+        if (!line || line.startsWith('#') || line.startsWith('//')) return;
+        const d = splitRow(line);
+        if (d.length < 2) return;
+        if (isCsv && li === 0 && isNaN(parseFloat(d[1])) && isNaN(parseFloat(d[2]))) return; // başlık satırı
+        const hasId = isNaN(parseFloat(d[0])) || d.length >= 4, o = hasId ? 1 : 0;
+        const c1 = parseFloat(d[o]), c2 = parseFloat(d[o + 1]), z = parseFloat(d[o + 2]);
+        if (isNaN(c1) || isNaN(c2)) return;
+        const id = hasId ? d[0] : 'P' + (targetArray.length + 1);
+        targetArray.push({ id: String(id), y: format === 'YXZ' ? c1 : c2, x: format === 'YXZ' ? c2 : c1, z: isNaN(z) ? 0 : z });
     });
 }
-
-function parseCSV(data, targetArray, format) {
-    const lines = data.split('\n');
-    lines.forEach((line, i) => {
-        line = line.trim();
-        if(!line) return;
-        if(i === 0 && line.toLowerCase().match(/[a-z]/i) && !line.match(/^p?\d+/i)) {
-            if(line.toLowerCase().includes('east') || line.toLowerCase().includes('y') || line.toLowerCase().includes('name') || line.toLowerCase().includes('id')) return;
-        }
-        const d = line.replace(/,/g, '.').split(/[\s;,\t]+/);
-        if(d.length >= 2) {
-            let id, col1, col2, z = 0;
-            let firstNum = parseFloat(d[0]);
-            if(isNaN(firstNum)) {
-                id = d[0];
-                col1 = parseFloat(d[1]);
-                col2 = parseFloat(d[2]);
-                if(d.length >= 4) z = parseFloat(d[3]);
-            } else {
-                if(d.length >= 4) {
-                    id = d[0];
-                    col1 = parseFloat(d[1]);
-                    col2 = parseFloat(d[2]);
-                    z = parseFloat(d[3]);
-                } else if(d.length === 3) {
-                    col1 = parseFloat(d[0]);
-                    col2 = parseFloat(d[1]);
-                    z = parseFloat(d[2]);
-                    id = "P" + (targetArray.length + 1);
-                } else {
-                    col1 = parseFloat(d[0]);
-                    col2 = parseFloat(d[1]);
-                    id = "P" + (targetArray.length + 1);
-                }
-            }
-            if(!isNaN(col1) && !isNaN(col2)) {
-                if(isNaN(z)) z = 0;
-                let y_east = (format === 'YXZ') ? col1 : col2;
-                let x_north = (format === 'YXZ') ? col2 : col1;
-                targetArray.push({ id: String(id), y: y_east, x: x_north, z: z });
-            }
-        }
-    });
-}
+function parseCSV(data, targetArray, format) { parseTextData(data, targetArray, format, true); }
 
 // --- DÜZELTİLMİŞ VE GELİŞTİRİLMİŞ KML/KMZ PARSERİ ---
 function parseKmlCoordinates(coordString) {
@@ -1496,12 +1572,14 @@ function parseKML(xmlStr, targetArray, targetLines = null) {
             }
 
             // 2. Çizgi, Poligon ve Civil3D Geometrilerini (LineString, Polygon, LinearRing) Ayrıştır
-            const geomElems = pm.querySelectorAll("LineString, Polygon, LinearRing");
+            const geomElems = pm.querySelectorAll("LineString, LinearRing");
             geomElems.forEach((geom) => {
                 const coordNodes = geom.getElementsByTagName("coordinates");
                 for(let cn of coordNodes) {
                     const parsed = parseKmlCoordinates(cn.textContent);
-                    let previousPt = null;
+                    let previousPt = null, firstPt = null;
+                    const isRing = geom.tagName === 'LinearRing';
+                    if (isRing && parsed.length > 3 && parsed[0].lon === parsed[parsed.length - 1].lon && parsed[0].lat === parsed[parsed.length - 1].lat) parsed.pop();
                     parsed.forEach((c, pIdx) => {
                         let newPoint = {
                             id: `${baseName}_V${pIdx + 1}`,
@@ -1515,7 +1593,8 @@ function parseKML(xmlStr, targetArray, targetLines = null) {
                         if (targetLines && previousPt) {
                             targetLines.push({ from: previousPt, to: newPoint });
                         }
-                        previousPt = newPoint;
+                        previousPt = newPoint; if (!firstPt) firstPt = newPoint;
+                        if (isRing && targetLines && pIdx === parsed.length - 1 && firstPt !== newPoint) targetLines.push({ from: newPoint, to: firstPt });
                     });
                 }
             });
@@ -1582,7 +1661,7 @@ function exportData(type) {
     else if (type === 'ncn') { content = pts.map(p => `${p.id}\t${p.y.toFixed(3)}\t${p.x.toFixed(3)}\t${p.z.toFixed(3)}`).join("\r\n"); } 
     else if (type === 'xyz') { content = pts.map(p => `${p.y.toFixed(3)} ${p.x.toFixed(3)} ${p.z.toFixed(3)}`).join("\r\n"); }
     else if (type === 'csv') {
-        content = "ID,Y,X,Z\n" + pts.map(p => `${p.id},${p.y},${p.x},${p.z}`).join("\n");
+        content = "ID,Y,X,Z\n" + pts.map(p => `${String(p.id).replace(/[,;"\s]/g, '_')},${p.y},${p.x},${p.z}`).join("\n");
         mime = "text/csv";
     }
     else if (type === 'dxf') {
@@ -1618,7 +1697,7 @@ function exportData(type) {
 <Document>
   <name>Mobile CAD Pro Export</name>
 ${convertedPts.map(p => `  <Placemark>
-    <name>${p.id}</name>
+    <name>${escH(p.id)}</name>
     <Point>
       <coordinates>${p.lon.toFixed(7)},${p.lat.toFixed(7)},${p.z}</coordinates>
     </Point>
@@ -1627,7 +1706,7 @@ ${lns.map(l => {
     const c1 = tmToLatLon(l.from.y, l.from.x, centralMeridian, scaleFactor);
     const c2 = tmToLatLon(l.to.y, l.to.x, centralMeridian, scaleFactor);
     return `  <Placemark>
-    <name>${l.from.id}-${l.to.id}</name>
+    <name>${escH(l.from.id)}-${escH(l.to.id)}</name>
     <LineString>
       <coordinates>${c1.lon.toFixed(7)},${c1.lat.toFixed(7)},${l.from.z||0} ${c2.lon.toFixed(7)},${c2.lat.toFixed(7)},${l.to.z||0}</coordinates>
     </LineString>
@@ -2329,10 +2408,9 @@ function calculateTinVolume(nebati, kazi, gridStep) {
     const tinN = buildTinIndex(nebati, triN);
     const tinK = buildTinIndex(kazi, triK);
 
-    const bx1 = Math.max(Math.min(...nebati.map(p=>p.x)), Math.min(...kazi.map(p=>p.x)));
-    const bx2 = Math.min(Math.max(...nebati.map(p=>p.x)), Math.max(...kazi.map(p=>p.x)));
-    const by1 = Math.max(Math.min(...nebati.map(p=>p.y)), Math.min(...kazi.map(p=>p.y)));
-    const by2 = Math.min(Math.max(...nebati.map(p=>p.y)), Math.max(...kazi.map(p=>p.y)));
+    const rng = (arr, k) => { let lo = Infinity, hi = -Infinity; for (const p of arr) { if (p[k] < lo) lo = p[k]; if (p[k] > hi) hi = p[k]; } return [lo, hi]; };
+    const [nx1, nx2] = rng(nebati, 'x'), [kx1, kx2] = rng(kazi, 'x'), [ny1, ny2] = rng(nebati, 'y'), [ky1, ky2] = rng(kazi, 'y');
+    const bx1 = Math.max(nx1, kx1), bx2 = Math.min(nx2, kx2), by1 = Math.max(ny1, ky1), by2 = Math.min(ny2, ky2);
 
     if(bx2 <= bx1 || by2 <= by1) {
         throw new Error("İki yüzeyin XY alanları kesişmiyor! Aynı koordinat bölgesine ait dosyalar yüklediğinizden emin olun.");
@@ -2370,7 +2448,7 @@ function calculateTinVolume(nebati, kazi, gridStep) {
             else if(volume > 1e-9) { fill = volume; tFill += fill; status = "Dışarıdan Dolgu Temini"; }
 
             id++;
-            if(id <= 100) {
+            if(id <= 200000) {
                 results.push({ id, y, x, dz: deltaZ, cut, fill, trips: 0, status });
             }
         }
@@ -2407,7 +2485,7 @@ function calculateRouteVolume() {
 
         vol.results.forEach(r => {
             r.trips = Math.ceil((r.cut + r.fill) / cap);
-            kubajResults.push(r);
+            kubajResults.push(r); if (r.id > 100) return;
             tBody.innerHTML += `<tr>
                 <td>Grid-${r.id}</td>
                 <td>${r.y.toFixed(3)}</td>
@@ -2489,8 +2567,337 @@ function exportKubajCSV() {
     download(csv, "Kubaj_Lojistik_Raporu.csv", "text/csv");
 }
 
+// ================== MUKAYESE & ALIM MODÜLÜ ==================
+let lyrMeas = null, lyrCmp = null, measCfg = null, cmpRes = null, msGroups = [], cmGroups = [];
+function newPid() { const ids = new Set(pts.map(p => p.id)); let n = pts.length + 1; while (ids.has('P' + n)) n++; return 'P' + n; }
+const numIn = (id, d) => { const v = parseFloat($id(id).value); return isNaN(v) ? d : v; };
+const isGeoPt = p => Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90;
+function segCalc(a, b) {
+    const dz = (b.z || 0) - (a.z || 0); let d2, az;
+    if (isGeoPt(a) && isGeoPt(b)) {          // derece ise küresel yaklaşım
+        const R = 6371008.8, r = Math.PI / 180, f1 = a.x * r, f2 = b.x * r, dl = (b.y - a.y) * r;
+        const h = Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2;
+        d2 = 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+        az = Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / r;
+    } else { d2 = Math.hypot(b.y - a.y, b.x - a.x); az = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; }
+    return { d2, d3: Math.hypot(d2, dz), az: (az + 360) % 360, dz };
+}
+function fmtAng(deg, unit, dec) {
+    if (unit === 'grad') return fm(deg * 400 / 360, dec) + ' g';
+    if (unit === 'dms') {
+        const k = Math.pow(10, Math.min(dec, 2)); let sec = Math.round(deg * 3600 * k) / k;
+        const D = Math.floor(sec / 3600); sec -= D * 3600; const M = Math.floor(sec / 60); sec -= M * 60;
+        return `${D}°${String(M).padStart(2, '0')}′${sec.toFixed(Math.min(dec, 2)).padStart(Math.min(dec, 2) ? 5 : 2, '0')}″`;
+    }
+    return fm(deg, dec) + '°';
+}
+function alimGroups() {
+    const g = [{ n: 'Tüm noktalar (liste sırası)', l: pts.filter(p => !p.virtual) }];
+    const chk = [...document.querySelectorAll('.pt-cb:checked')].map(c => +c.dataset.idx).sort((a, b) => a - b).map(i => pts[i]).filter(Boolean);
+    g.push({ n: 'Tabloda işaretlenenler', l: chk });
+    const tags = [...new Set(pts.map(p => p.fileTag).filter(Boolean))];
+    tags.forEach(t => g.push({ n: 'Dosya: ' + t, l: pts.filter(p => p.fileTag === t) }));
+    const nf = pts.filter(p => !p.fileTag); if (tags.length && nf.length) g.push({ n: 'Elle eklenenler', l: nf });
+    return g.filter(x => x.l.length);
+}
+function cmpSources() {
+    const g = alimGroups().filter(x => x.n !== 'Tabloda işaretlenenler');
+    if (k_nebati.length) g.push({ n: 'Kübaj: Nebati yüzey', l: k_nebati });
+    if (k_kazi.length) g.push({ n: 'Kübaj: Kazı yüzeyi', l: k_kazi });
+    return g;
+}
+function countAlim() {
+    const g = cmpSources(); if (!g.length) return alert('Alım (nokta) bulunamadı.');
+    alert('🔢 ALIM SAYILARI\n\n' + g.map(x => `• ${x.n}: ${x.l.length} alım`).join('\n'));
+}
+function clearMeasCmp() {
+    measCfg = null; cmpRes = null; if (lyrMeas) lyrMeas.clearLayers(); if (lyrCmp) lyrCmp.clearLayers(); if (lyrDal) lyrDal.clearLayers();
+    ['ms-res', 'cm-res', 'cm-knn'].forEach(i => { const e = $id(i); if (e) e.innerHTML = ''; }); toast('Yazılar ve fark çizgileri temizlendi.');
+}
+const lblMk = (layer, pos, html) => L.marker(pos, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html }) }).addTo(layer);
+
+// ---- Alımlar arası mesafe & açı ----
+function openMeasModal() {
+    msGroups = alimGroups(); if (!msGroups.length) return toast('Önce nokta (alım) yükleyin veya ekleyin.');
+    $id('ms-src').innerHTML = msGroups.map((g, i) => `<option value="${i}">${escH(g.n)} (${g.l.length})</option>`).join('');
+    $id('measModal').style.display = 'flex'; msInfo();
+}
+function msInfo() {
+    const g = msGroups[+$id('ms-src').value]; if (!g) return;
+    $id('ms-n').max = g.l.length; $id('ms-n').value = g.l.length;
+    $id('ms-info').innerHTML = `Bulunan alım sayısı: <b>${g.l.length}</b> → ${Math.max(0, g.l.length - 1)} kenar`;
+}
+function measRows(o) {
+    const N = o.nodes, n = N.length, R = [], last = o.close ? n : n - 1;
+    for (let i = 0; i < last; i++) {
+        const a = N[i], b = N[(i + 1) % n], s = segCalc(a, b); let ang = null;
+        if (o.close || i > 0) { const bk = segCalc(a, N[(i - 1 + n) % n]).az; let d = Math.abs(s.az - bk) % 360; if (d > 180) d = 360 - d; ang = d; }
+        R.push({ a, b, d: o.d3 ? s.d3 : s.d2, az: s.az, ang, dz: s.dz });
+    }
+    return R;
+}
+function runMeas() {
+    const g = msGroups[+$id('ms-src').value]; if (!g) return;
+    const n = Math.min(g.l.length, Math.floor(numIn('ms-n', 0)));
+    if (!(n >= 2)) return alert('En az 2 alım gerekli.');
+    const o = { nodes: g.l.slice(0, n), size: Math.max(6, numIn('ms-size', 12)), dec: Math.max(0, Math.min(6, Math.floor(numIn('ms-dec', 2)))),
+        unit: $id('ms-unit').value, d3: $id('ms-dt').value === '3', dist: $id('ms-dist').checked, az: $id('ms-az').checked,
+        ang: $id('ms-ang').checked, close: $id('ms-close').checked, line: $id('ms-line').checked };
+    if (!o.dist && !o.az && !o.ang) return alert('En az bir seçenek (mesafe / azimut / köşe açısı) işaretleyin.');
+    if (n > 400 && !confirm(`${n} alım için etiket çizilecek; yavaşlayabilir. Devam edilsin mi?`)) return;
+    measCfg = o; drawMeas(); renderMeasTable();
+    map.fitBounds(L.latLngBounds(o.nodes.map(p => [p.x, p.y])).pad(0.15), { maxZoom: 8 });
+    toast(`${n} alım için yazdırıldı.`);
+}
+function drawMeas() {
+    if (!lyrMeas) return; lyrMeas.clearLayers(); if (!measCfg) return;
+    const live = new Set(pts); measCfg.nodes = measCfg.nodes.filter(p => live.has(p));
+    if (measCfg.nodes.length < 2) { measCfg = null; return; }
+    const o = measCfg;
+    if (o.line) L.polyline(o.nodes.concat(o.close ? [o.nodes[0]] : []).map(p => [p.x, p.y]), { color: '#00cec9', weight: 2, dashArray: '6 4', interactive: false }).addTo(lyrMeas);
+    measRows(o).forEach(r => {
+        const t = []; if (o.dist) t.push(fm(r.d, o.dec) + ' m'); if (o.az) t.push('Az ' + fmtAng(r.az, o.unit, o.dec));
+        if (t.length) lblMk(lyrMeas, [(r.a.x + r.b.x) / 2, (r.a.y + r.b.y) / 2], `<div class="meas-seg" style="font-size:${o.size}px">${t.join('<br>')}</div>`);
+        if (o.ang && r.ang !== null) lblMk(lyrMeas, [r.a.x, r.a.y], `<div class="meas-ang" style="font-size:${o.size}px">∠ ${fmtAng(r.ang, o.unit, o.dec)}</div>`);
+    });
+}
+function renderMeasTable() {
+    const o = measCfg; if (!o) return; const R = measRows(o);
+    $id('ms-res').innerHTML = `<div style="margin:8px 0 4px"><b>${o.nodes.length}</b> alım · <b>${R.length}</b> kenar · Toplam uzunluk: <b>${fm(R.reduce((a, r) => a + r.d, 0), o.dec)} m</b></div>` +
+        `<div style="max-height:28vh;overflow:auto"><table class="pr-tbl"><thead><tr><th>#</th><th>Alım</th><th>Mesafe (m)</th><th>Azimut</th><th>Köşe açısı</th></tr></thead><tbody>` +
+        R.map((r, i) => `<tr><td>${i + 1}</td><td>${escH(r.a.id)} → ${escH(r.b.id)}</td><td>${fm(r.d, o.dec)}</td><td>${fmtAng(r.az, o.unit, o.dec)}</td><td>${r.ang === null ? '-' : fmtAng(r.ang, o.unit, o.dec)}</td></tr>`).join('') +
+        `</tbody></table></div><button class="btn btn-small" style="background:#27ae60;margin-top:6px" onclick="measCSV()">📄 CSV İNDİR</button>`;
+}
+function measCSV() {
+    if (!measCfg) return; const n = x => x === null ? '' : x.toFixed(4).replace('.', ',');
+    let t = '\uFEFFNo;Başlangıç;Bitiş;Mesafe m;Azimut derece;Köşe açısı derece;dZ m\n';
+    measRows(measCfg).forEach((r, i) => t += [i + 1, r.a.id, r.b.id, n(r.d), n(r.az), n(r.ang), n(r.dz)].join(';') + '\n');
+    download(t, 'Alim_Mesafe_Aci.csv', 'text/csv;charset=utf-8');
+}
+
+// ---- Mukayese modu ----
+function openCmpModal() {
+    cmGroups = cmpSources(); if (cmGroups.length < 2) return toast('Mukayese için en az 2 alım grubu gerekir (iki dosya yükleyin ya da Kübaj yüzeylerini yükleyin).', 5000);
+    const o = cmGroups.map((g, i) => `<option value="${i}">${escH(g.n)} (${g.l.length})</option>`).join('');
+    $id('cm-a').innerHTML = o; $id('cm-b').innerHTML = o; $id('cm-b').value = Math.min(1, cmGroups.length - 1);
+    $id('cmpModal').style.display = 'flex'; cmInfo();
+}
+function cmInfo() {
+    const A = cmGroups[+$id('cm-a').value], B = cmGroups[+$id('cm-b').value]; if (!A || !B) return;
+    $id('cm-info').innerHTML = `A alım sayısı: <b>${A.l.length}</b> · B alım sayısı: <b>${B.l.length}</b> · Fark: <b>${B.l.length - A.l.length}</b>`;
+}
+function runCompare() {
+    const A = cmGroups[+$id('cm-a').value], B = cmGroups[+$id('cm-b').value];
+    if (!A || !B || A === B) return alert('Birbirinden farklı iki grup seçin.');
+    const byId = $id('cm-m').value === 'id', rad = Math.abs(numIn('cm-rad', 1)) || 1, ptol = numIn('cm-ptol', 0.05), ztol = numIn('cm-ztol', 0.05);
+    const size = Math.max(6, numIn('cm-size', 11)), pairs = [], uA = new Set(), uB = new Set();
+    if (byId) {
+        const m = new Map(); B.l.forEach(p => { const k = String(p.srcId || p.id); if (!m.has(k)) m.set(k, p); });
+        A.l.forEach(a => { const b = m.get(String(a.srcId || a.id)); if (b && b !== a && !uB.has(b)) { pairs.push([a, b]); uA.add(a); uB.add(b); } });
+    } else {
+        const H = new Map(), key = (y, x) => Math.floor(y / rad) + '_' + Math.floor(x / rad), cand = [];
+        B.l.forEach(p => { const k = key(p.y, p.x); if (!H.has(k)) H.set(k, []); H.get(k).push(p); });
+        A.l.forEach(a => { const cx = Math.floor(a.y / rad), cy = Math.floor(a.x / rad);
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = H.get((cx + i) + '_' + (cy + j));
+                if (l) l.forEach(b => { const d = Math.hypot(a.y - b.y, a.x - b.x); if (a !== b && d <= rad) cand.push([d, a, b]); }); } });
+        cand.sort((u, v) => u[0] - v[0]);
+        cand.forEach(([d, a, b]) => { if (!uA.has(a) && !uB.has(b)) { uA.add(a); uB.add(b); pairs.push([a, b]); } });
+    }
+    const R = pairs.map(([a, b]) => { const s = segCalc(a, b);
+        return { a, b, dy: b.y - a.y, dx: b.x - a.x, dz: s.dz, d2: s.d2, d3: s.d3, bad: s.d2 > ptol || Math.abs(s.dz) > ztol }; });
+    cmpRes = { A, B, R, uA, uB, size, ptol, ztol };
+    lyrCmp.clearLayers();
+    cmDal();
+    if ($id('cm-draw').checked) {
+        const lbl = $id('cm-lbl').checked;
+        R.forEach(r => { const c = r.bad ? '#e74c3c' : '#2ecc71';
+            L.polyline([[r.a.x, r.a.y], [r.b.x, r.b.y]], { color: c, weight: 2, interactive: false }).addTo(lyrCmp);
+            L.circleMarker([r.a.x, r.a.y], { radius: 4, color: '#3498db', fillOpacity: 1, interactive: false }).addTo(lyrCmp);
+            L.circleMarker([r.b.x, r.b.y], { radius: 4, color: '#f39c12', fillOpacity: 1, interactive: false }).addTo(lyrCmp);
+            if (lbl) lblMk(lyrCmp, [(r.a.x + r.b.x) / 2, (r.a.y + r.b.y) / 2], `<div class="meas-seg" style="font-size:${size}px;color:${c}">${fm(r.d2, 3)} m</div>`); });
+        A.l.filter(p => !uA.has(p)).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#9b59b6', fill: false, interactive: false }).addTo(lyrCmp));
+        B.l.filter(p => !uB.has(p)).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#95a5a6', dashArray: '3 3', fill: false, interactive: false }).addTo(lyrCmp));
+    }
+    const st = k => { const v = R.map(r => r[k]), n = v.length || 1; return { mean: v.reduce((a, x) => a + x, 0) / n, max: v.reduce((m, x) => Math.max(m, Math.abs(x)), 0), rms: Math.sqrt(v.reduce((a, x) => a + x * x, 0) / n) }; };
+    const s2 = st('d2'), sz = st('dz'), bad = R.filter(r => r.bad).length;
+    $id('cm-res').innerHTML = `<div style="background:#f4f6f7;padding:8px;border-radius:4px;margin:8px 0;line-height:1.6">` +
+        `A alım sayısı: <b>${A.l.length}</b> · B alım sayısı: <b>${B.l.length}</b> · Eşleşen: <b>${R.length}</b><br>` +
+        `A'da eşleşmeyen: <b>${A.l.length - uA.size}</b> (mor halka) · B'de eşleşmeyen: <b>${B.l.length - uB.size}</b> (gri halka)<br>` +
+        `Yatay fark: ort <b>${fm(s2.mean, 3)}</b> · maks <b>${fm(s2.max, 3)}</b> · RMS <b>${fm(s2.rms, 3)}</b> m<br>` +
+        `Kot farkı ΔZ: ort <b>${fm(sz.mean, 3)}</b> · maks(mutlak) <b>${fm(sz.max, 3)}</b> · RMS <b>${fm(sz.rms, 3)}</b> m<br>` +
+        `Tolerans dışı: <b style="color:${bad ? '#c0392b' : '#27ae60'}">${bad}</b> / ${R.length}</div>` +
+        `<div style="max-height:34vh;overflow:auto"><table class="pr-tbl"><thead><tr><th>#</th><th>A</th><th>B</th><th>ΔY</th><th>ΔX</th><th>ΔZ</th><th>2B (m)</th><th>3B (m)</th><th>Durum</th></tr></thead><tbody>` +
+        R.slice(0, 300).map((r, i) => `<tr style="cursor:pointer" onclick="cmZoom(${i})"><td>${i + 1}</td><td>${escH(r.a.id)}</td><td>${escH(r.b.id)}</td><td>${fm(r.dy, 3)}</td><td>${fm(r.dx, 3)}</td><td>${fm(r.dz, 3)}</td><td>${fm(r.d2, 3)}</td><td>${fm(r.d3, 3)}</td><td>${r.bad ? '⚠️' : '✔'}</td></tr>`).join('') +
+        `</tbody></table></div>` + (R.length > 300 ? `<div style="font-size:10px;color:#777">İlk 300 eşleşme listelendi; tamamı için CSV indirin.</div>` : '');
+}
+function cmZoom(i) {
+    const r = cmpRes && cmpRes.R[i]; if (!r) return; $id('cmpModal').style.display = 'none';
+    map.fitBounds(L.latLngBounds([[r.a.x, r.a.y], [r.b.x, r.b.y]]).pad(3), { maxZoom: 6 });
+}
+function cmShowMap() {
+    if (!cmpRes || !cmpRes.R.length) return toast('Önce mukayese yapın.');
+    $id('cmpModal').style.display = 'none';
+    map.fitBounds(L.latLngBounds(cmpRes.R.flatMap(r => [[r.a.x, r.a.y], [r.b.x, r.b.y]])).pad(0.2), { maxZoom: 8 });
+    toast('Yeşil: tolerans içi · Kırmızı: tolerans dışı · Mavi: A · Turuncu: B', 6000);
+}
+function cmCSV() {
+    if (!cmpRes) return toast('Önce mukayese yapın.'); const n = x => x.toFixed(4).replace('.', ',');
+    let t = '\uFEFFNo;A No;B No;A Y;A X;A Z;B Y;B X;B Z;dY;dX;dZ;2B mesafe;3B mesafe;Durum\n';
+    cmpRes.R.forEach((r, i) => t += [i + 1, r.a.id, r.b.id, n(r.a.y), n(r.a.x), n(r.a.z || 0), n(r.b.y), n(r.b.x), n(r.b.z || 0), n(r.dy), n(r.dx), n(r.dz), n(r.d2), n(r.d3), r.bad ? 'TOLERANS DIŞI' : 'UYGUN'].join(';') + '\n');
+    t += `\nA alım sayısı;${cmpRes.A.l.length}\nB alım sayısı;${cmpRes.B.l.length}\nEşleşen;${cmpRes.R.length}\nA'da eşleşmeyen;${cmpRes.A.l.length - cmpRes.uA.size}\nB'de eşleşmeyen;${cmpRes.B.l.length - cmpRes.uB.size}\n`;
+    download(t, 'Mukayese_Raporu.csv', 'text/csv;charset=utf-8');
+}
+
+// ================== SAHA & JEODEZİ ARAÇLARI ==================
+let lyrTool = null, rulerPts = [], tinCache = null;
+function resetRuler() { rulerPts = []; if (lyrTool) lyrTool.clearLayers(); }
+function toolClick(e) {
+    const ll = snapLatLng(e.latlng);
+    if (mode === 'ruler') { rulerPts.push({ x: ll.lat, y: ll.lng, z: 0 }); drawRuler(); } else elevAt(ll);
+}
+function drawRuler() {
+    lyrTool.clearLayers(); const P = rulerPts, n = P.length; if (!n) return;
+    P.forEach(p => L.circleMarker([p.x, p.y], { radius: 4, color: '#fff', fillColor: '#e84393', fillOpacity: 1, interactive: false }).addTo(lyrTool));
+    L.polyline(P.map(p => [p.x, p.y]), { color: '#e84393', weight: 2, interactive: false }).addTo(lyrTool);
+    let tot = 0;
+    for (let i = 1; i < n; i++) { const d = segCalc(P[i - 1], P[i]).d2; tot += d;
+        lblMk(lyrTool, [(P[i - 1].x + P[i].x) / 2, (P[i - 1].y + P[i].y) / 2], `<div class="meas-seg" style="font-size:12px">${fm(d, 2)} m</div>`); }
+    let t = `Cetvel: ${n} nokta · Toplam: ${fm(tot, 2)} m`;
+    if (n >= 3 && !isGeoPt(P[0])) { const o = P[0]; let a = 0;
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += (P[i].y - o.y) * (P[j].x - o.x) - (P[j].y - o.y) * (P[i].x - o.x); }
+        t += ` · Kapalı alan: ${fm(Math.abs(a) / 2, 2)} m² · Çevre: ${fm(tot + segCalc(P[n - 1], P[0]).d2, 2)} m`; }
+    toast(t + ' (sağ tık: sıfırla)', 8000);
+}
+function elevAt(ll) {
+    const seen = new Set(), U = pts.filter(p => !p.virtual && isFinite(p.z)).filter(p => { const k = p.x.toFixed(4) + '|' + p.y.toFixed(4); if (seen.has(k)) return false; seen.add(k); return true; });
+    if (U.length < 3) return toast('Kot sorgusu için en az 3 noktalı bir yüzey gerekir.');
+    const key = U.length + '|' + U.reduce((a, p) => a + p.x + p.y + p.z, 0);
+    if (!tinCache || tinCache.key !== key) tinCache = { key, tin: buildTinIndex(U, delaunayTriangulate(U)) };
+    const z = interpolateZ(tinCache.tin, ll.lat, ll.lng);
+    L.circleMarker([ll.lat, ll.lng], { radius: 4, color: '#fff', fillColor: '#2c7a7b', fillOpacity: 1, interactive: false }).addTo(lyrTool);
+    if (z === null) return toast('Tıklanan yer, noktaların oluşturduğu ağın dışında.');
+    lblMk(lyrTool, [ll.lat, ll.lng], `<div class="meas-ang" style="font-size:12px">Z=${fm(z, 3)}</div>`);
+    toast(`Kot: ${fm(z, 3)} m (Y=${fm(ll.lng, 3)}, X=${fm(ll.lat, 3)})`, 6000);
+}
+function polarPoint() {
+    const sid = prompt('İstasyon (başlangıç) nokta no:', (pts[pts.length - 1] || {}).id || ''); if (sid === null) return;
+    const st = pts.find(p => p.id === sid.trim()); if (!st) return alert('Nokta bulunamadı: ' + sid);
+    if (isGeoPt(st)) return alert('Polar nokta için metre (projeksiyonlu) koordinat gerekir.');
+    const v = prompt('Azimut(°, Kuzey=0, saat yönü)  Mesafe(m)  [Kot Z]\nÖrn: 45.5 12.30 101.25', ''); if (!v) return;
+    const a = v.trim().replace(/,/g, '.').split(/[\s;]+/).map(parseFloat);
+    if (a.length < 2 || isNaN(a[0]) || isNaN(a[1])) return alert('Azimut ve mesafe giriniz.');
+    pushUndo(); const r = a[0] * Math.PI / 180;
+    pts.push({ id: newPid(), y: st.y + a[1] * Math.sin(r), x: st.x + a[1] * Math.cos(r), z: isNaN(a[2]) ? (st.z || 0) : a[2], fileTag: 'POLAR', fileColor: '#e84393' });
+    render(); highlightRow(pts.length - 1); toast(`Yeni nokta ${pts[pts.length - 1].id}: Y=${fm(pts[pts.length - 1].y, 3)} X=${fm(pts[pts.length - 1].x, 3)}`);
+}
+function transformAll() {
+    const N = [...allNodes()]; if (!N.length) return alert('Dönüştürülecek nokta yok.');
+    if (N.every(isGeoPt)) return alert('Dönüşüm için metre (projeksiyonlu) koordinat gerekir.');
+    const v = prompt('ΔY(Doğu)  ΔX(Kuzey)  Dönme(° saat yönü)  Ölçek\nDönme/ölçek merkezi: tüm noktaların ağırlık merkezi.', '0 0 0 1'); if (!v) return;
+    const [dy, dx, th, sc] = v.replace(/,/g, '.').trim().split(/[\s;]+/).map(parseFloat);
+    if ([dy, dx, th].some(isNaN)) return alert('Geçersiz değer.');
+    const k = (isNaN(sc) || sc === 0) ? 1 : sc; pushUndo();
+    const cy = N.reduce((a, p) => a + p.y, 0) / N.length, cx = N.reduce((a, p) => a + p.x, 0) / N.length, r = th * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
+    const f = p => { const y = p.y - cy, x = p.x - cx; p.y = cy + k * (y * c + x * sn) + dy; p.x = cx + k * (-y * sn + x * c) + dx; };
+    N.forEach(f); txts.forEach(t => { f(t); t.rot = (t.rot || 0) - th; if (t.h) t.h *= k; });
+    areaProj = null; render(); zoomAll();
+}
+function findDupes() {
+    const tol = parseFloat(String(prompt('Çift nokta toleransı (m):', '0.001')).replace(',', '.')); if (isNaN(tol) || tol < 0) return;
+    const cs = Math.max(tol, 1e-6), H = new Map(), m = new Map();
+    pts.forEach(p => { const cx = Math.floor(p.y / cs), cy = Math.floor(p.x / cs); let keep = null;
+        for (let i = -1; i <= 1 && !keep; i++) for (let j = -1; j <= 1 && !keep; j++) { const l = H.get((cx + i) + '_' + (cy + j)); if (l) keep = l.find(q => Math.hypot(q.y - p.y, q.x - p.x) <= tol) || null; }
+        if (keep) m.set(p, keep); else { const k = cx + '_' + cy; if (!H.has(k)) H.set(k, []); H.get(k).push(p); } });
+    if (!m.size) return toast('Çift nokta bulunamadı.');
+    if (!confirm(`${m.size} çift nokta bulundu (örn: ${[...m.keys()].slice(0, 5).map(p => p.id + '=' + m.get(p).id).join(', ')}).\nİlk nokta kalacak, diğerleri silinecek; hatlar/poligonlar kalan noktaya bağlanacak. Devam?`)) return;
+    pushUndo(); lns.forEach(l => { l.from = m.get(l.from) || l.from; l.to = m.get(l.to) || l.to; }); lns = lns.filter(l => l.from !== l.to);
+    polys.forEach(q => q.pts = cleanRing(q.pts.map(p => m.get(p) || p))); pts = pts.filter(p => !m.has(p));
+    render(); toast(`${m.size} çift nokta silindi.`);
+}
+function renumberPts() {
+    const v = prompt('Yeni numaralandırma (ön ek + başlangıç no). Örn: P1 veya N100', 'P1'); if (!v) return;
+    const m = v.trim().match(/^(\D*)(\d+)$/); if (!m) return alert('Biçim: ön ek + sayı (örn: P1).');
+    if (!confirm('Tüm noktalar liste sırasıyla yeniden numaralanacak. Devam edilsin mi?')) return;
+    pushUndo(); let n = +m[2]; pts.forEach(p => { if (!p.virtual) p.id = m[1] + String(n++).padStart(m[2].length, '0'); }); render();
+}
+
+// ---- k-en yakın komşu (ızgara + halka arama) ----
+function knnPairs(Aarr, Barr, k, maxR) {
+    if (!Barr.length) return [];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of Barr) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+    const w = x1 - x0, h = y1 - y0;
+    const cs = Math.max((w > 0 && h > 0 ? Math.sqrt(w * h / Barr.length) : Math.max(w, h) / Barr.length) * 1.5, 1e-6);
+    const H = new Map(), key = (i, j) => i + '_' + j;
+    Barr.forEach(p => { const kk = key(Math.floor(p.y / cs), Math.floor(p.x / cs)); if (!H.has(kk)) H.set(kk, []); H.get(kk).push(p); });
+    const maxRing = Math.max(2, Math.ceil(Math.max(w, h) / cs) + 2), out = [];
+    Aarr.forEach(a => {
+        const ci = Math.floor(a.y / cs), cj = Math.floor(a.x / cs); let cand = [];
+        for (let r = 0; r <= maxRing; r++) {
+            for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+                if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+                const l = H.get(key(ci + i, cj + j)); if (l) l.forEach(b => { if (b !== a) cand.push({ b, d: Math.hypot(b.y - a.y, b.x - a.x) }); });
+            }
+            cand.sort((u, v) => u.d - v.d); cand = cand.slice(0, k);
+            if (cand.length >= k && cand[k - 1].d <= r * cs) break;
+            if (maxR > 0 && r * cs > maxR) break;
+        }
+        cand.filter(c => !(maxR > 0 && c.d > maxR)).forEach((c, i) => out.push({ a, b: c.b, d: c.d, rank: i + 1 }));
+    });
+    return out;
+}
+// ---- DAL (hizalı ölçü) çizimi ----
+let lyrDal = null;
+function cmDal() {
+    if (!lyrDal) return; lyrDal.clearLayers();
+    const md = $id('cm-dal').value; $id('cm-knn').innerHTML = ''; if (md === 'off') return;
+    let P = [];
+    if (md === 'knn') {
+        const A = cmGroups[+$id('cm-a').value], B = cmGroups[+$id('cm-b').value];
+        if (!A || !B || A === B) return alert('Birbirinden farklı iki grup seçin.');
+        const K = knnPairs(A.l, B.l, +$id('cm-k').value, Math.abs(numIn('cm-kmax', 0)));
+        if (!K.length) return toast('Komşu nokta bulunamadı (azami mesafeyi artırın).');
+        P = K.map(q => [q.a, q.b, false]);
+        if ($id('cm-knn-nn').checked) { const seen = new Set(); const byA = new Map();
+            K.forEach(q => { if (!byA.has(q.a)) byA.set(q.a, []); byA.get(q.a).push(q.b); });
+            byA.forEach(l => { for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const k = [l[i].id, l[j].id].sort().join('|'); if (!seen.has(k)) { seen.add(k); P.push([l[i], l[j], false]); } } }); }
+        $id('cm-knn').innerHTML = `<div style="margin:8px 0 4px"><b>${K.length}</b> en yakın komşu çifti (k=${$id('cm-k').value})</div><div style="max-height:26vh;overflow:auto"><table class="pr-tbl"><thead><tr><th>A</th><th>Sıra</th><th>B</th><th>Mesafe (m)</th></tr></thead><tbody>` +
+            K.slice(0, 300).map(q => `<tr><td>${escH(q.a.id)}</td><td>${q.rank}</td><td>${escH(q.b.id)}</td><td>${fm(q.d, 3)}</td></tr>`).join('') + '</tbody></table></div>';
+    } else
+    if (md === 'ab') { if (!cmpRes) return toast('Önce mukayese yapın.'); P = cmpRes.R.map(r => [r.a, r.b, r.bad]); }
+    else { const G = cmGroups[+$id(md === 'a' ? 'cm-a' : 'cm-b').value]; if (!G) return; for (let i = 1; i < G.l.length; i++) P.push([G.l[i - 1], G.l[i], false]); }
+    if (!P.length) return toast('Ölçülendirilecek çift bulunamadı.');
+    if (P.some(([a, b]) => isGeoPt(a) && isGeoPt(b))) return toast('DAL için metre (projeksiyonlu) koordinat gerekir.');
+    if (P.length > 600 && !confirm(`${P.length} ölçü çizilecek; yavaşlayabilir. Devam edilsin mi?`)) return;
+    const size = Math.max(6, numIn('cm-size', 11)), dec = Math.max(0, Math.min(6, Math.floor(numIn('cm-dec', 3)))), off0 = Math.abs(numIn('cm-off', 0));
+    let n = 0;
+    P.forEach(([a, b, bad]) => {
+        const dy = b.y - a.y, dx = b.x - a.x, d = Math.hypot(dy, dx); if (d < 1e-9) return;
+        const uy = dy / d, ux = dx / d, ny = -ux, nx = uy, off = off0 || d * 0.2, ext = off * 1.15, as = Math.min(d / 5, off * 0.6);
+        const c = bad ? '#ff5252' : '#00e5ff', pa = [a.x + nx * off, a.y + ny * off], pb = [b.x + nx * off, b.y + ny * off];
+        const ln = (u, v) => L.polyline([u, v], { color: c, weight: 1, interactive: false }).addTo(lyrDal);
+        ln([a.x + nx * off * 0.1, a.y + ny * off * 0.1], [a.x + nx * ext, a.y + ny * ext]);   // uzatma çizgileri
+        ln([b.x + nx * off * 0.1, b.y + ny * off * 0.1], [b.x + nx * ext, b.y + ny * ext]);
+        ln(pa, pb);                                                                           // ölçü çizgisi
+        const arrow = (q, dir) => L.polygon([q, [q[0] + ux * dir * as + nx * as / 3, q[1] + uy * dir * as + ny * as / 3], [q[0] + ux * dir * as - nx * as / 3, q[1] + uy * dir * as - ny * as / 3]],
+            { color: c, weight: 1, fillColor: c, fillOpacity: 1, interactive: false }).addTo(lyrDal);
+        arrow(pa, 1); arrow(pb, -1);
+        let ang = Math.atan2(ux, uy) * 180 / Math.PI; if (ang > 90 || ang < -90) ang += 180;  // yazı hep okunur yönde
+        lblMk(lyrDal, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], `<div class="dal-txt" style="font-size:${size}px;color:${c};transform:rotate(${-ang}deg) translate(-50%,-110%)">${fm(d, dec)}</div>`);
+        n++;
+    });
+    toast(`${n} adet DAL (hizalı ölçü) çizildi.`);
+}
+
 ['saveManualPoint','applyZOffset','swapYX','autoLink','clearAllPoints','deletePoint','deleteSelectedPoints','handleLineClick','loadFile'].forEach(n => {
-    const f = window[n]; window[n] = function() { pushUndo(); return f.apply(this, arguments); };
+    const f = window[n];
+    const sig = () => pts.length + '|' + lns.length + '|' + polys.length + '|' + txts.length + '|' + pts.reduce((a, p) => a + p.x + p.y + (p.z || 0), 0);
+    window[n] = function() {
+        const s0 = sig(), l0 = undoStack.length; pushUndo();
+        const r = f.apply(this, arguments);
+        if (!(r instanceof Promise) && sig() === s0 && undoStack.length === l0 + 1) undoStack.pop();
+        return r;
+    };
 });
 init();
 </script>
