@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Mobile CADGIS Pro v3.3</title>
+    <title>Mobile CADGIS Pro v3.4</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -254,6 +254,11 @@
     <div class="accordion-item">
         <div class="accordion-header active">🧰 SAHA & JEODEZİ ARAÇLARI</div>
         <div class="accordion-content show">
+            <label style="font-size:11px">Koordinat birimi (mesafe/alan hesabı için):</label>
+            <select id="coordUnitSel" onchange="coordUnit=this.value;render()" style="width:100%;padding:4px;margin:2px 0 6px">
+                <option value="m" selected>Metre (ITRF/UTM/yerel koordinat)</option>
+                <option value="deg">Derece (enlem / boylam)</option>
+            </select>
             <div class="btn-row">
                 <button id="btn-ruler" class="btn btn-small" style="background:#e84393" onclick="setMode('ruler')">📏 CETVEL (mesafe+alan)</button>
                 <button id="btn-elev" class="btn btn-small" style="background:#2c7a7b" onclick="setMode('elev')">⛰️ KOT SORGULA (TIN)</button>
@@ -579,7 +584,7 @@
 <div id="page-overlay">
     <div style="max-width: 1200px; margin: 0 auto; background: #2c2c2c; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #444; padding-bottom: 15px;">
-            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.3 - Kübaj ve Lojistik Motoru</h2>
+            <h2 style="margin: 0; color: #fff; font-size: 18px;">📊 Mobile CADGIS Pro v3.4 - Kübaj ve Lojistik Motoru</h2>
             <button class="btn" style="background:var(--danger); width:auto; padding:8px 15px;" onclick="document.getElementById('page-overlay').style.display='none'">✖ EKRANI KAPAT</button>
         </div>
 
@@ -646,6 +651,7 @@ let pts = [];
 let lns = []; 
 let txts = [];          // DXF yazıları
 let kmlImportProj = null; // KML içe aktarma DOM/zone
+let coordUnit = 'm';      // 'm' = metre / yerel koordinat, 'deg' = enlem-boylam (derece)
 let map, lyrPts, lyrLns, baseTileLayer = null;
 let mode = 'idle';
 let lineStartPt = null;
@@ -1163,7 +1169,7 @@ function prepareKmlProjection(files) {
     if (!files.some(f => /\.(kml|kmz|geojson|json)$/i.test(f.name))) return true;
     const p = askProjection("KML İÇE AKTARMA — KML enlem/boylam (derece) içerir.\nÇizim koordinat sistemine (Y=Doğu, X=Kuzey) çevirmek için dilim orta meridyenini seçin.", true);
     if (p === null) return false;
-    kmlImportProj = p.deg ? null : p;
+    kmlImportProj = p.deg ? null : p; coordUnit = p.deg ? 'deg' : 'm'; { const sel = document.getElementById('coordUnitSel'); if (sel) sel.value = coordUnit; }
     return true;
 }
 
@@ -1762,7 +1768,7 @@ function findNodeAt(x, y) { let r = pts.find(p => p.x === x && p.y === y); if (r
 
 // --- Geometri ---
 function metricXY(list, noPrompt) {
-    if (list.every(p => Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90)) {   // derece -> metre
+    if (coordUnit === 'deg' && list.every(p => Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90)) {   // derece -> metre
         if (!areaProj) {
             if (noPrompt) return null;
             const r = askProjection("Koordinatlar derece (enlem/boylam) görünüyor. Alan/çevre metre cinsinden hesaplanacak.\nProjeksiyon (DOM/Zone) seçin:", false);
@@ -2001,7 +2007,7 @@ function sideVec(k, az) { const d = (k === 'custom' ? az : DIRS[k]) * Math.PI / 
 function sArea(v) { if (v.length < 3) return 0; const o = v[0]; let s = 0; for (let i = 0; i < v.length; i++) { const j = (i + 1) % v.length; s += (v[i].y-o.y)*(v[j].x-o.x) - (v[j].y-o.y)*(v[i].x-o.x); } return s / 2; }
 function ringArea(v) { return Math.abs(sArea(v)); }
 function cleanRing(r) { const o = []; r.forEach(p => { if (!o.length || o[o.length-1] !== p) o.push(p); }); if (o.length > 1 && o[0] === o[o.length-1]) o.pop(); return o; }
-function isGeoList(v) { return v.every(p => Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90); }
+function isGeoList(v) { return coordUnit === 'deg' && v.every(p => Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90); }
 // Sutherland–Hodgman: f(p) <= 0 tarafını tut
 function clipKeep(v, f, mk) {
     const out = [], n = v.length, E = 1e-9;
@@ -2571,7 +2577,7 @@ function exportKubajCSV() {
 let lyrMeas = null, lyrCmp = null, measCfg = null, cmpRes = null, msGroups = [], cmGroups = [];
 function newPid() { const ids = new Set(pts.map(p => p.id)); let n = pts.length + 1; while (ids.has('P' + n)) n++; return 'P' + n; }
 const numIn = (id, d) => { const v = parseFloat($id(id).value); return isNaN(v) ? d : v; };
-const isGeoPt = p => Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90;
+const isGeoPt = p => coordUnit === 'deg' && Math.abs(p.y) <= 180 && Math.abs(p.x) <= 90;
 function segCalc(a, b) {
     const dz = (b.z || 0) - (a.z || 0); let d2, az;
     if (isGeoPt(a) && isGeoPt(b)) {          // derece ise küresel yaklaşım
@@ -2707,9 +2713,9 @@ function runCompare() {
         return { a, b, dy: b.y - a.y, dx: b.x - a.x, dz: s.dz, d2: s.d2, d3: s.d3, bad: s.d2 > ptol || Math.abs(s.dz) > ztol }; });
     cmpRes = { A, B, R, uA, uB, size, ptol, ztol };
     lyrCmp.clearLayers();
-    cmDal();
+    const dalOk = cmDal();
     if ($id('cm-draw').checked) {
-        const lbl = $id('cm-lbl').checked;
+        const lbl = $id('cm-lbl').checked || !dalOk;   // DAL çizilemediyse düz mesafe yazısı yine de yazılır
         R.forEach(r => { const c = r.bad ? '#e74c3c' : '#2ecc71';
             L.polyline([[r.a.x, r.a.y], [r.b.x, r.b.y]], { color: c, weight: 2, interactive: false }).addTo(lyrCmp);
             L.circleMarker([r.a.x, r.a.y], { radius: 4, color: '#3498db', fillOpacity: 1, interactive: false }).addTo(lyrCmp);
@@ -2887,6 +2893,7 @@ function cmDal() {
         n++;
     });
     toast(`${n} adet DAL (hizalı ölçü) çizildi.`);
+    return n > 0;
 }
 
 ['saveManualPoint','applyZOffset','swapYX','autoLink','clearAllPoints','deletePoint','deleteSelectedPoints','handleLineClick','loadFile'].forEach(n => {
