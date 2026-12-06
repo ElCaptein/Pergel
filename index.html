@@ -214,6 +214,7 @@
     <span id="drag-info"></span>
     <button onclick="drAll()">Tümünü seç</button><button onclick="drClear()">Seçimi bırak</button><button onclick="drUndo()">↩️ Geri al</button><button onclick="openMoveModal();setMode('drag')">Sayısal…</button><button style="background:#2ecc71" onclick="setMode('drag')">✔ Bitti</button>
 </div>
+<div id="topbar" style="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2600;display:flex;gap:6px"><button id="tb-undo" class="btn" style="width:auto;padding:7px 14px;background:#c0392b;box-shadow:0 2px 8px #0008" onclick="undo()">↶ GERİ AL (0)</button><button id="tb-redo" class="btn" style="width:auto;padding:7px 14px;background:#2c3e50;box-shadow:0 2px 8px #0008" onclick="redo()">↷ İLERİ AL (0)</button></div>
 <div id="ps-bar" class="float-bar"><b>📋 PDF için nokta seçimi</b><span id="ps-bar-info"></span><button style="background:#2ecc71" onclick="psDone()">✔ TAMAM</button></div>
 
 <!-- PDF NOKTA SEÇİM MENÜSÜ -->
@@ -265,7 +266,7 @@
             <select id="coordUnitSel" onchange="coordUnit=this.value;render()" style="width:100%;padding:4px;margin:2px 0 6px">
                 <option value="m" selected>Metre (ITRF/UTM/yerel koordinat)</option>
                 <option value="deg">Derece (enlem / boylam)</option>
-            </select><button id="btn-calcDist" class="btn " style="background:#27ae60" onclick="setMode('calcDist')">📐 MESAFE & EĞİM (HARİTADAN SEÇ)</button><div class="btn-row"><button id="btn-ruler" class="btn btn-small" style="background:#e84393" onclick="setMode('ruler')">📏 CETVEL (mesafe+alan)</button><button id="btn-elev" class="btn btn-small" style="background:#2c7a7b" onclick="setMode('elev')">⛰️ KOT SORGULA (TIN)</button></div><button  class="btn " style="background:#2980b9" onclick="calculateGaussArea()">🟩 POLİGON ALAN & ÇEVRE HESABI</button><button  class="btn " style="background:#16a085" onclick="document.getElementById('page-overlay').style.display='block'">📈 KÜBAJ VE LOJİSTİK MOTORU</button><div style="font-size:10px;color:#888">Cetvel: tıkla, sağ tık sıfırla. Kot sorgu: noktalardan oluşan üçgen ağında enterpolasyon.</div></div>
+            </select><button id="btn-calcDist" class="btn " style="background:#27ae60" onclick="setMode('calcDist')">📐 MESAFE & EĞİM (HARİTADAN SEÇ)</button><div class="btn-row"><button class="btn btn-small" style="background:#7f8c8d" onclick="if(window.lyrCalc)window.lyrCalc.clearLayers()">🧹 EKRAN YAZILARINI SİL</button><button class="btn btn-small" style="background:#8e44ad" onclick="stakeoutList()">📍 APLİKASYON LİSTESİ</button></div><div class="btn-row"><button class="btn btn-small" style="background:#d35400" onclick="rsOpen()">🖼️ RASTER → KOORDİNATLI HARİTA</button><button class="btn btn-small" style="background:#16a085" onclick="m18Open()">⬠ 18. MADDE (DOP)</button></div><div class="btn-row"><button id="btn-ruler" class="btn btn-small" style="background:#e84393" onclick="setMode('ruler')">📏 CETVEL (mesafe+alan)</button><button id="btn-elev" class="btn btn-small" style="background:#2c7a7b" onclick="setMode('elev')">⛰️ KOT SORGULA (TIN)</button></div><button  class="btn " style="background:#2980b9" onclick="calculateGaussArea()">🟩 POLİGON ALAN & ÇEVRE HESABI</button><button  class="btn " style="background:#16a085" onclick="document.getElementById('page-overlay').style.display='block'">📈 KÜBAJ VE LOJİSTİK MOTORU</button><div style="font-size:10px;color:#888">Cetvel: tıkla, sağ tık sıfırla. Kot sorgu: noktalardan oluşan üçgen ağında enterpolasyon.</div></div>
     </div>
     <div class="accordion-item">
         <div class="accordion-header">⬠ POLİGON / KAPALI OBJELER</div>
@@ -508,7 +509,7 @@
             <details open><summary>📄 Sayfa</summary><div>
                 <label>Başlık:</label><input id="pdf-title" value="Nokta Haritası">
                 <div class="btn-row">
-                    <div><label>Kağıt:</label><select id="pdf-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option></select></div>
+                    <div><label>Kağıt:</label><select id="pdf-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option></select></div>
                     <div><label>Yön:</label><select id="pdf-land"><option value="1" selected>Yatay</option><option value="0">Dikey</option></select></div>
                 </div>
                 <label>Ölçek (0 = otomatik, N → 1:N):</label><input type="number" id="pdf-n" value="0" min="0" step="any">
@@ -523,6 +524,7 @@
                 <button class="btn" style="background:#8e44ad" onclick="pdfPickWin()">▭ PENCERE SEÇ</button>
                 <div id="pdf-info" style="background:#f4f6f7;padding:6px;border-radius:4px;margin:4px 0"></div>
                 <label><input type="checkbox" id="pdf-table">Koordinat listesi sayfası ekle (No, Y, X, Z, Kod)</label>
+<label>Liste sayfası boyutu: <select id="pdf-tpaper"><option value="a4">A4 dikey (otomatik sığdır)</option><option value="same">Harita kağıdıyla aynı</option></select></label>
             </div></details>
             <details open><summary>🗺️ Çizim içeriği</summary><div>
                 <div class="pdf-g2">
@@ -827,7 +829,7 @@ function init() {
     map.on('click', onMapClick);
     map.on('zoomend', updateTextSizes);
     map.on('mousemove', e => { const cb = document.getElementById('coord-box'); if (cb) cb.textContent = `Y: ${e.latlng.lng.toFixed(3)}  X: ${e.latlng.lat.toFixed(3)}`; });
-    document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); undo(); } });
+    document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? redo() : undo(); } });
     document.addEventListener('keydown', (e) => {
         if(e.key === "Escape") { setMode('idle'); }
     });
@@ -1084,7 +1086,7 @@ function updateConnectedLines(pointObj) {
     });
 }
 
-function updatePtFromTable(idx, axis, val) {
+function updatePtFromTable(idx, axis, val) { pushUndo();
     const v = parseFloat(val);
     if(isNaN(v)) return;
     if(axis === 'y') pts[idx].y = v;
@@ -1105,7 +1107,7 @@ function toggleSelectAll(masterCb) {
     document.querySelectorAll('.pt-cb').forEach(cb => cb.checked = masterCb.checked);
 }
 
-function deleteSelectedPoints() {
+function deleteSelectedPoints() { pushUndo();
     const selectedCbs = Array.from(document.querySelectorAll('.pt-cb:checked'));
     if(!selectedCbs.length) return alert("Lütfen silmek için önce noktaları seçiniz.");
     if(confirm(`${selectedCbs.length} adet nokta silinecek. Onaylıyor musunuz?`)) {
@@ -1130,7 +1132,7 @@ function openManualPointModal() {
 
 function closeManualPointModal() { document.getElementById('manualPointModal').style.display = 'none'; }
 
-function saveManualPoint() {
+function saveManualPoint() { pushUndo();
     const id = document.getElementById('m-id').value || (newPid());
     const y = parseFloat(document.getElementById('m-y').value);
     const x = parseFloat(document.getElementById('m-x').value);
@@ -1143,7 +1145,7 @@ function saveManualPoint() {
     zoomAll();
 }
 
-function applyZOffset() {
+function applyZOffset() { pushUndo();
     if(!pts.length) return alert("İşlem yapılacak nokta bulunamadı!");
     const val = prompt("Tüm noktalara eklenecek/çıkarılacak Kot Ofseti (Örn: +1.5 veya -0.50 m):", "1.0");
     if(val === null) return;
@@ -1154,7 +1156,7 @@ function applyZOffset() {
     alert(`Tüm noktalara ${offset > 0 ? '+'+offset : offset} m kot ofseti uygulandı.`);
 }
 
-function swapYX() {
+function swapYX() { pushUndo();
     if(!pts.length) return alert("Dönüştürülecek nokta bulunamadı!");
     if(confirm("Tüm noktaların Y (Doğu) ve X (Kuzey) koordinatları karşılıklı değiştirilsin mi?")) {
         allNodes().forEach(p => { const tmp = p.y; p.y = p.x; p.x = tmp; });
@@ -1164,6 +1166,18 @@ function swapYX() {
 }
 
 // --- HARİTADAN NOKTA SEÇEREK MESAFE VE EĞİM HESABI ---
+// Netcad "Aplikasyon" benzeri: duruş noktasından tüm noktalara azimut / yatay mesafe / sevk açısı / dZ listesi (CSV)
+function stakeoutList() {
+    const sid = prompt('Duruş (cihaz) nokta no:', pts[0] ? pts[0].id : ''); if (!sid) return;
+    const bid = prompt('Yöneliş (geri görü) nokta no (boş = sevk açısı yok):', '');
+    const S = pts.find(p => String(p.id) === sid.trim()), B = bid ? pts.find(p => String(p.id) === bid.trim()) : null;
+    if (!S) return alert('Duruş noktası bulunamadı.');
+    const az = (a, b) => (Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI + 360) % 360, azB = B ? az(S, B) : 0;
+    let t = '\uFEFFNo;Y;X;Z;Azimut(derece);Sevk acisi(derece);Yatay mesafe(m);dZ(m);Egim(%)\n', n = 0;
+    pts.forEach(p => { if (p === S || p.virtual) return; const d = Math.hypot(p.y - S.y, p.x - S.x), a = az(S, p), dz = (+p.z || 0) - (+S.z || 0); n++;
+        t += [p.id, p.y.toFixed(3), p.x.toFixed(3), (+p.z || 0).toFixed(3), a.toFixed(4), B ? ((a - azB + 360) % 360).toFixed(4) : '', d.toFixed(3), dz.toFixed(3), d ? (dz / d * 100).toFixed(2) : ''].join(';') + '\n'; });
+    download(t, 'Aplikasyon_' + S.id + '.csv', 'text/csv;charset=utf-8'); toast(`Aplikasyon listesi: ${n} nokta`);
+}
 function handleCalcDistClick(p) {
     distSelectedPts.push(p);
     if(distSelectedPts.length === 1) {
@@ -1181,7 +1195,11 @@ function handleCalcDistClick(p) {
         let azi = Math.atan2(dy, dx) * (180 / Math.PI);
         if(azi < 0) azi += 360;
 
-        alert(`📐 HARİTADAN SEÇİLEN MESAFE VE EĞİM RAPORU:\n-----------------------------------------\n1. Nokta: ${p1.id} (Z: ${p1.z})\n2. Nokta: ${p2.id} (Z: ${p2.z})\n\n• Yatay Mesafe (2D): ${dist2D.toFixed(3)} m\n• Eğik Mesafe (3D): ${dist3D.toFixed(3)} m\n• Kot Farkı (ΔZ): ${dz.toFixed(3)} m\n• Eğim (%): %${slope.toFixed(2)}\n• Azimut Açısı: ${azi.toFixed(2)}°`);
+        if (!window.lyrCalc) window.lyrCalc = L.layerGroup().addTo(map);
+        const col = slope >= 0 ? '#2ecc71' : '#ff6b6b', mid = [(p1.x + p2.x) / 2, (p1.y + p2.y) / 2];
+        L.polyline([[p1.x, p1.y], [p2.x, p2.y]], { color: '#f1c40f', weight: 2, dashArray: '6 4', interactive: false }).addTo(window.lyrCalc);
+        L.marker(mid, { interactive: false, icon: L.divIcon({ className: 'cad-label', iconSize: null, html: `<div style="white-space:nowrap;background:rgba(0,0,0,.78);padding:3px 6px;border-radius:4px;border:1px solid #f1c40f;line-height:1.3;transform:translate(-50%,-50%)">${p1.id} → ${p2.id}<br>2B: ${dist2D.toFixed(3)} m · 3B: ${dist3D.toFixed(3)} m<br>ΔZ: ${dz.toFixed(3)} m · <span style="color:${col}">Eğim: %${slope.toFixed(2)}</span><br>Az: ${azi.toFixed(2)}°</div>` }) }).addTo(window.lyrCalc);
+        toast(`📐 ${p1.id}→${p2.id}: 2B ${dist2D.toFixed(3)} m | 3B ${dist3D.toFixed(3)} m | ΔZ ${dz.toFixed(3)} | %${slope.toFixed(2)} | Az ${azi.toFixed(2)}°`, 8000);
         
         distSelectedPts = [];
         setMode('idle');
@@ -1190,7 +1208,7 @@ function handleCalcDistClick(p) {
 
 
 // --- OTOMATİK HAT ALGORİTMALARI ---
-function autoLink(type) {
+function autoLink(type) { pushUndo();
     if(pts.length < 2) return alert("En az 2 nokta gerekli!");
     if(type === 'seq') {
         if(lns.length && !confirm('Mevcut hatlar silinip yerine sıralı hatlar çizilsin mi?')) return;
@@ -1275,7 +1293,7 @@ function onMapClick(e) {
     }
 }
 
-function handleLineClick(p) {
+function handleLineClick(p) { pushUndo();
     if(!lineStartPt) {
         lineStartPt = p; alert(`${p.id} seçildi. Hedef noktayı seçin.`);
     } else {
@@ -1284,7 +1302,7 @@ function handleLineClick(p) {
     }
 }
 
-function deletePoint(index) {
+function deletePoint(index) { pushUndo();
     if(confirm("Nokta silinsin mi?")) {
         const pt = pts[index];
         lns = lns.filter(l => l.from !== pt && l.to !== pt);
@@ -1398,7 +1416,7 @@ function prepareKmlProjection(files) {
     return true;
 }
 
-async function loadFile(input) {
+async function loadFile(input) { pushUndo();
     const files = Array.from(input.files || []);
     if (!files.length) return;
     let format = 'YXZ';
@@ -1436,7 +1454,7 @@ function processImportedPoints(tempArr, fileName) {
     pts = pts.concat(tempArr);
 }
 
-function clearAllPoints() {
+function clearAllPoints() { pushUndo();
     if(!pts.length && !lns.length && !polys.length && !txts.length) return;
     if(confirm(`Ekrandaki TÜM noktalar (${pts.length} adet) ve hatlar silinsin mi?`)) {
         pts = []; lns = []; txts = []; polys = []; selPoly = null; areaProj = null; loadedFileCount = 0; measCfg = null; cmpRes = null; if (lyrCmp) lyrCmp.clearLayers(); if (lyrDal) lyrDal.clearLayers(); if (lyrCloud) lyrCloud.clearLayers(); cmDalState = null;
@@ -1525,12 +1543,15 @@ function snapshot() {
     const Ls = lns.map(l => ({ ...l, leafletPoly: undefined, from: add(l.from), to: add(l.to) }));
     const Qs = polys.map(q => ({ ...q, pts: q.pts.map(add) })); return { Q: Qs, P: P.map(o => ({ ...o, leafletMarker: undefined })), n: pts.length, L: Ls, T: txts.map(t => ({ ...t })) };
 }
-function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 15) undoStack.shift(); }
-function undo() {
-    const s = undoStack.pop(); if (!s) return alert("Geri alınacak işlem yok.");
+let redoStack = [];
+function undoUi() { const u = document.getElementById('tb-undo'), r = document.getElementById('tb-redo'); if (u) u.textContent = `↶ GERİ AL (${undoStack.length})`; if (r) r.textContent = `↷ İLERİ AL (${redoStack.length})`; }
+function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 50) undoStack.shift(); redoStack = []; undoUi(); }
+function applySnap(s) {
     const P = s.P.map(o => ({ ...o }));
-    pts = P.slice(0, s.n); lns = s.L.map(l => ({ ...l, from: P[l.from], to: P[l.to] })); txts = s.T.map(t => ({ ...t })); polys = (s.Q || []).map(q => ({ ...q, pts: q.pts.map(i => P[i]) })); render();
+    pts = P.slice(0, s.n); lns = s.L.map(l => ({ ...l, from: P[l.from], to: P[l.to] })); txts = s.T.map(t => ({ ...t })); polys = (s.Q || []).map(q => ({ ...q, pts: q.pts.map(i => P[i]) })); render(); undoUi();
 }
+function undo() { const s = undoStack.pop(); if (!s) return toast('Geri alınacak işlem yok.'); redoStack.push(snapshot()); applySnap(s); toast('↶ Geri alındı'); }
+function redo() { const s = redoStack.pop(); if (!s) return toast('İleri alınacak işlem yok.'); undoStack.push(snapshot()); applySnap(s); toast('↷ İleri alındı'); }
 // --- Snap (uç nokta yakalama) ---
 function snapLatLng(ll) {
     if (!snapOn) return ll;
@@ -2341,7 +2362,7 @@ function drawDraft() {
     toast(`${polyDraft.length} köşe seçildi — kapatmak için ilk noktaya tıklayın veya Enter'a basın (Backspace: son köşeyi sil, Esc: iptal)`, 5000);
 }
 function cancelPolyDraft() { polyDraft = []; if (polyDraftLayer) { map.removeLayer(polyDraftLayer); polyDraftLayer = null; } }
-function finishPolyDraft() {
+function finishPolyDraft() { pushUndo();
     if (polyDraft.length < 3) return toast('En az 3 köşe seçmelisiniz.');
     const q = commitPoly(polyDraft.slice()); if (!q) return;
     cancelPolyDraft(); if (mode === 'poly') setMode('poly');
@@ -2355,7 +2376,7 @@ document.addEventListener('keydown', e => {
 // 2) Nokta numaraları ile (P1,P2,P5 veya P1-P8)
 function openPolyDefModal() { $id('pd-name').value = 'ALAN-' + (polySeq + 1); $id('pd-ids').value = ''; $id('polyDefModal').style.display = 'flex'; }
 function closePolyDefModal() { $id('polyDefModal').style.display = 'none'; }
-function savePolyDef() {
+function savePolyDef() { pushUndo();
     const byId = new Map(); pts.forEach(p => { if (!byId.has(p.id)) byId.set(p.id, p); });
     const toks = $id('pd-ids').value.split(/[\s,;]+/).filter(Boolean), list = [], miss = [];
     toks.forEach(t => {
@@ -2573,7 +2594,7 @@ function updateSplitInfo() {
         box.innerHTML = `Toplam alan: <b>${fm(pl.total)} m²</b> · Yön boyunca genişlik: <b>${fm(pl.width)} m</b><br>Önizleme: ` + parts.map((r, i) => `<b>${i + 1})</b> ${fm(ringArea(r))} m²`).join(' · ');
     } catch (e) { box.innerHTML = `Toplam alan: <b>${fm(ringArea(q.pts))} m²</b><br><span style="color:#c0392b">${escH(e.message)}</span>`; }
 }
-function doSplit() {
+function doSplit() { pushUndo();
     const q = polys.find(x => x.uid === +$id('sp-poly').value); if (!q) return;
     if (isGeoList(q.pts)) return alert('Bölme için koordinatlar metre (projeksiyonlu) olmalı.');
     try {
@@ -3405,7 +3426,7 @@ const niceUp = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v /
 const niceDown = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e; return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e; };
 function buildPDF(o) {
     const f = v => (+v).toFixed(2), PT_MM = 72 / 25.4, rgbs = h => { const n = parseInt(/^#[0-9a-f]{6}$/i.test(h || '') ? h.slice(1) : '000000', 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map(v => v.toFixed(3)).join(' '); };
-    const sz = { A4: [595.28, 841.89], A3: [841.89, 1190.55], A2: [1190.55, 1683.78] }[o.paper], W = o.land ? sz[1] : sz[0], H = o.land ? sz[0] : sz[1], Mg = 24, TB = (o.frame && o.strip !== false) ? 70 : 0;
+    const sz = { A4: [595.28, 841.89], A3: [841.89, 1190.55], A2: [1190.55, 1683.78], A1: [1683.78, 2383.94], A0: [2383.94, 3370.39] }[o.paper], W = o.land ? sz[1] : sz[0], H = o.land ? sz[0] : sz[1], Mg = 24, TB = (o.frame && o.strip !== false) ? 70 : 0;
     const ax = Mg + 6, ay = Mg + TB + 6, aw = W - 2 * Mg - 12, ah = H - 2 * Mg - TB - 12;
     let sel = null, bb;
     if (o.scope === 'sel') { sel = new Set(psLive()); if (!sel.size) throw new Error('Seçili nokta yok. "Noktaları seç" menüsünü kullanın.'); }
@@ -3517,20 +3538,33 @@ function buildPDF(o) {
                 txt(nm, b.x + 22, yy, 7); }); }
         else if (id === 'note') noteL.forEach((t, i) => txt(t, b.x + 2, b.y + b.h - 9 - i * 10, 8)); });
     const pages = [C.join('\n')];
+    const pgS = [[W, H]];
     if (o.table) {
         const L_ = sel ? pts.filter(p => sel.has(p)) : pts.filter(q => !q.virtual && layerVis[q.layer] !== false && (o.scope === 'all' || inb(q.y, q.x)));
-        const rowH = 11, perPage = Math.max(1, Math.floor((H - 2 * Mg - 50) / rowH)), cw = [0, 0.1, 0.32, 0.54, 0.7, 0.82], dec = deg ? 8 : 3, tw0 = W - 2 * Mg - 16;
-        const nPg = Math.ceil(L_.length / perPage);
+        const TW = o.tpaper === 'same' ? W : 595.28, TH = o.tpaper === 'same' ? H : 841.89, tm = 36, dec = deg ? 8 : 3;
+        const hd = ['No', deg ? 'Boylam' : 'Y', deg ? 'Enlem' : 'X', 'Z', 'Kod'];
+        const RW = L_.map(p => [String(p.id), p.y.toFixed(dec), p.x.toFixed(dec), (+p.z || 0).toFixed(3), String(p.code || '').slice(0, 30)]);
+        const need = s2 => hd.map((h, i) => RW.reduce((m, r) => Math.max(m, tw(r[i], s2, false)), tw(h, s2, true)) + s2 * 1.4);
+        let fs = 9, cw = need(fs), tot = cw.reduce((a1, b1) => a1 + b1, 0); const avail = TW - 2 * tm;
+        if (tot > avail) { fs = Math.max(4, fs * avail / tot); cw = need(fs); tot = cw.reduce((a1, b1) => a1 + b1, 0); }
+        const rowH = fs * 1.8, perPage = Math.max(1, Math.floor((TH - 2 * tm - 30) / rowH) - 1), nPg = Math.max(1, Math.ceil(RW.length / perPage)), x0 = Math.max(tm, (TW - tot) / 2), yT = TH - tm - 30;
+        const ex = [x0]; cw.forEach(v => ex.push(ex[ex.length - 1] + v));
         for (let pg = 0; pg < nPg; pg++) {
-            C.length = 0; txt(`${o.title} - Koordinat Listesi (${pg + 1}/${nPg})`, Mg + 8, H - Mg - 16, 12, { bold: true });
-            const row = (v, y, bold) => v.forEach((t, i) => { const room = Math.max(4, Math.floor(((cw[i + 1] || 1) - cw[i]) * tw0 / (8 * 0.6))); txt(String(t).slice(0, room), Mg + 8 + cw[i] * tw0, y, 8, { bold }); });
-            const y0 = H - Mg - 36; row(['Sira', 'Nokta No', deg ? 'Boylam' : 'Y (Dogu)', deg ? 'Enlem' : 'X (Kuzey)', 'Z', 'Kod'], y0, true); seg(Mg + 6, y0 - 3, W - Mg - 6, y0 - 3, '#000000', 0.5);
-            L_.slice(pg * perPage, (pg + 1) * perPage).forEach((p, i) => { const y = y0 - (i + 1) * rowH - 2; row([pg * perPage + i + 1, p.id, p.y.toFixed(dec), p.x.toFixed(dec), (+p.z || 0).toFixed(3), p.code || ''], y); seg(Mg + 6, y - 3, W - Mg - 6, y - 3, '#d0d0d0', 0.2); });
-            pages.push(C.join('\n'));
+            C.length = 0; const part = RW.slice(pg * perPage, (pg + 1) * perPage), nr = part.length, yB = yT - (nr + 1) * rowH;
+            txt(`${o.title} - Koordinat Listesi (${pg + 1}/${nPg})  |  ${RW.length} nokta`, x0, TH - tm - 12, 11, { bold: true });
+            C.push(`0.82 0.82 0.82 rg ${f(x0)} ${f(yT - rowH)} ${f(tot)} ${f(rowH)} re f`);
+            part.forEach((r, i) => { if (i % 2) C.push(`0.95 0.95 0.95 rg ${f(x0)} ${f(yT - (i + 2) * rowH)} ${f(tot)} ${f(rowH)} re f`); });
+            C.push(`0.45 0.45 0.45 RG 0.4 w`);
+            for (let i = 0; i <= nr + 1; i++) C.push(`${f(x0)} ${f(yT - i * rowH)} m ${f(x0 + tot)} ${f(yT - i * rowH)} l S`);
+            ex.forEach(x => C.push(`${f(x)} ${f(yT)} m ${f(x)} ${f(yB)} l S`));
+            const cell = (t, i, rowTop, bold) => { const by = rowTop - rowH + (rowH - fs) / 2 + fs * 0.2; if (i === 0 || i === 4) txt(t, ex[i] + fs * 0.6, by, fs, { bold }); else txt(t, ex[i + 1] - fs * 0.6, by, fs, { bold, align: 'right' }); };
+            hd.forEach((h, i) => cell(h, i, yT, true));
+            part.forEach((r, j) => r.forEach((t, i) => cell(t, i, yT - (j + 1) * rowH, false)));
+            pages.push(C.join('\n')); pgS.push([TW, TH]);
         }
     }
     const n = pages.length, f1 = 3 + 2 * n, objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${pages.map((_, i) => (3 + 2 * i) + ' 0 R').join(' ')}] /Count ${n} >>`];
-    pages.forEach((c, i) => objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W)} ${f(H)}] /Contents ${4 + 2 * i} 0 R /Resources << /Font << /F1 ${f1} 0 R /F2 ${f1 + 1} 0 R >> >> >>`, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`));
+    pages.forEach((c, i) => objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pgS[i][0])} ${f(pgS[i][1])}] /Contents ${4 + 2 * i} 0 R /Resources << /Font << /F1 ${f1} 0 R /F2 ${f1 + 1} 0 R >> >> >>`, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`));
     objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     let out = '%PDF-1.4\n'; const offs = []; objs.forEach((ob, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
     const xr = out.length; out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('') +
@@ -3544,7 +3578,7 @@ function pdfOpts() {
     const ck = id => $id(id).checked, el = {}; PDF_ELS.forEach(([id]) => el[id] = ck('pe-' + id));
     return { title: $id('pdf-title').value || 'Cikti', paper: $id('pdf-paper').value, land: $id('pdf-land').value === '1', scope: $id('pdf-scope').value, n: numIn('pdf-n', 0), lbs: Math.max(3, numIn('pdf-lbs', 6)), lw: Math.max(0.1, numIn('pdf-lw', 0.5)),
         pts: ck('pdf-pts'), lbl: ck('pdf-lbl'), lns: ck('pdf-lns'), pol: ck('pdf-pol'), txt: ck('pdf-txt'), cmp: ck('pdf-cmp'), meas: ck('pdf-meas'), grid: ck('pdf-grid'), gridlbl: ck('pdf-gridlbl'), frame: ck('pdf-frame'), strip: ck('pdf-strip'), bw: ck('pdf-bw'),
-        ctx: ck('pdf-ctx'), fitAll: ck('pdf-fitall'), table: ck('pdf-table'), elbg: ck('pdf-elbg'), tfs: numIn('pdf-tfs', 15), note: $id('pdf-note').value, el };
+        ctx: ck('pdf-ctx'), fitAll: ck('pdf-fitall'), table: ck('pdf-table'), tpaper: $id('pdf-tpaper').value, elbg: ck('pdf-elbg'), tfs: numIn('pdf-tfs', 15), note: $id('pdf-note').value, el };
 }
 function pdfRun() {
     try { const o = pdfOpts(), pdf = buildPDF(o); download(pdf, (o.title.replace(/[^\w-]+/g, '_') || 'Cikti') + '.pdf', 'application/pdf'); toast('PDF oluşturuldu: ' + Math.round(pdf.length / 1024) + ' KB', 4000);
@@ -4103,6 +4137,81 @@ function psQuick() { if (!psLive().size) return alert('Önce en az bir nokta se�
 });
 init();
 drInit();
+
+// ================== RASTER GEOREFERANS (kontrol noktalı) ==================
+let rsImg = null, rsName = '', rsGcp = [], rsLayers = [];
+function rsOpen() {
+    if (!$id('rsModal')) document.body.insertAdjacentHTML('beforeend', `<div id="rsModal" class="modal"><div class="modal-content" style="width:900px;max-width:96vw;max-height:94vh;overflow:auto"><h3>🖼️ Raster → Koordinatlı Harita</h3>
+<div style="font-size:11px;color:#555;margin-bottom:6px">1) Görüntü (JPG/PNG) yükleyin. 2) Görüntü üzerinde bilinen noktalara tıklayıp koordinatı girin (<b>Y X</b> veya mevcut <b>nokta no</b>). En az 2 nokta (benzerlik), 3+ nokta (afin, en küçük kareler). 3) Haritaya yerleştirin.</div>
+<input type="file" id="rs-file" accept="image/*" onchange="rsLoad(this)"> <button class="btn btn-small" style="width:auto;display:inline-flex" onclick="rsZoom(0.8)">➖</button><button class="btn btn-small" style="width:auto;display:inline-flex" onclick="rsZoom(1.25)">➕</button>
+<div id="rs-box" style="position:relative;overflow:auto;max-height:50vh;border:1px solid #aaa;margin:6px 0;background:#ddd"><div id="rs-wrap" style="position:relative;display:inline-block"><img id="rs-img" style="display:block;cursor:crosshair"></div></div>
+<div id="rs-list" style="font-size:11px;max-height:16vh;overflow:auto"></div>
+<div class="btn-row"><button class="btn" style="background:#27ae60" onclick="rsApply()">🗺️ HARİTAYA YERLEŞTİR</button><button class="btn" style="background:#2980b9" onclick="rsExport()">💾 KOORDİNATLI PNG + PGW İNDİR</button></div>
+<div class="btn-row"><button class="btn btn-small" style="background:#7f8c8d" onclick="rsGcp=[];rsDraw()">↺ Noktaları sıfırla</button><button class="btn btn-small" style="background:#c0392b" onclick="rsRemove()">🗑️ Yerleşen rasterleri kaldır</button></div>
+<label style="font-size:11px">Saydamlık <input type="range" min="0.1" max="1" step="0.05" value="0.8" oninput="rsLayers.forEach(l=>l.setOpacity(this.value))"></label>
+<button class="btn" style="background:var(--danger)" onclick="$id('rsModal').style.display='none'">Kapat</button></div></div>`);
+    $id('rsModal').style.display = 'flex';
+    $id('rs-img').onclick = e => { if (!rsImg) return; const im = e.target, c = e.offsetX * rsImg.naturalWidth / im.clientWidth, r = e.offsetY * rsImg.naturalHeight / im.clientHeight;
+        const v = prompt('Bu noktanın koordinatı:  "Y X"  (örn: 500123.45 4300456.78)  veya mevcut nokta no:', ''); if (!v) return;
+        let y, x; const P = pts.find(p => String(p.id) === v.trim());
+        if (P) { y = P.y; x = P.x; } else { const a = v.trim().split(/[\s;,]+/).map(t => parseFloat(t.replace(',', '.'))); if (a.length < 2 || a.some(isNaN)) return alert('Geçersiz koordinat.'); [y, x] = a; }
+        rsGcp.push({ c, r, y, x }); rsDraw(); };
+}
+function rsLoad(inp) { const f = inp.files[0]; if (!f) return; rsName = f.name.replace(/\.[^.]+$/, ''); const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { rsImg = im; rsGcp = []; const el = $id('rs-img'); el.src = u; el.style.width = Math.min(im.naturalWidth, 850) + 'px'; rsDraw(); }; im.src = u; }
+function rsZoom(f) { const el = $id('rs-img'); if (rsImg) { el.style.width = el.clientWidth * f + 'px'; rsDraw(); } }
+function rsDraw() { const w = $id('rs-wrap'); w.querySelectorAll('.rs-m').forEach(e => e.remove()); if (!rsImg) return; const k = $id('rs-img').clientWidth / rsImg.naturalWidth;
+    rsGcp.forEach((g, i) => w.insertAdjacentHTML('beforeend', `<span class="rs-m" style="position:absolute;left:${g.c * k - 8}px;top:${g.r * k - 8}px;color:#e00;font:bold 12px sans-serif;pointer-events:none;text-shadow:0 0 3px #fff">✚${i + 1}</span>`));
+    const T = rsSolve(); $id('rs-list').innerHTML = rsGcp.map((g, i) => { let e = ''; if (T && rsGcp.length > 2) { const p = T.f(g.c, g.r); e = ` · hata ${Math.hypot(p[0] - g.y, p[1] - g.x).toFixed(3)} m`; } return `${i + 1}. piksel (${g.c.toFixed(1)}, ${g.r.toFixed(1)}) → Y ${g.y} X ${g.x}${e} <a href="#" onclick="rsGcp.splice(${i},1);rsDraw();return false">sil</a>`; }).join('<br>') || 'Henüz nokta yok.'; }
+function rsSolve() { const n = rsGcp.length; if (n < 2) return null; let t;
+    if (n === 2) { const [A, B] = rsGcp, dc = B.c - A.c, dr = B.r - A.r, dy = B.y - A.y, dx = B.x - A.x, d2 = dc * dc + dr * dr; if (!d2) return null;
+        // benzerlik (satır ekseni ters): Y = a c + b r + c0 ; X = b c - a r + f0
+        const a = (dc * dy - dr * dx) / d2, b = (dr * dy + dc * dx) / d2; t = [a, b, A.y - a * A.c - b * A.r, b, -a, A.x - b * A.c + a * A.r]; }
+    else { const sol = rows => { // en küçük kareler: v = p0*c + p1*r + p2
+            let S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], R = [0, 0, 0]; rsGcp.forEach((g, i) => { const u = [g.c, g.r, 1]; for (let p = 0; p < 3; p++) { R[p] += u[p] * rows[i]; for (let q = 0; q < 3; q++) S[p][q] += u[p] * u[q]; } });
+            const M = S.map((r, i) => [...r, R[i]]); for (let i = 0; i < 3; i++) { let m = i; for (let j = i + 1; j < 3; j++) if (Math.abs(M[j][i]) > Math.abs(M[m][i])) m = j; [M[i], M[m]] = [M[m], M[i]]; if (Math.abs(M[i][i]) < 1e-12) return null;
+                for (let j = 0; j < 3; j++) if (j !== i) { const f = M[j][i] / M[i][i]; for (let k = i; k < 4; k++) M[j][k] -= f * M[i][k]; } } return M.map((r, i) => r[3] / r[i]); };
+        const sy = sol(rsGcp.map(g => g.y)), sx = sol(rsGcp.map(g => g.x)); if (!sy || !sx) return null; t = [...sy, ...sx]; }
+    return { t, f: (c, r) => [t[0] * c + t[1] * r + t[2], t[3] * c + t[4] * r + t[5]] }; }
+function rsBuild() { const T = rsSolve(); if (!rsImg || !T) { alert('Görüntü yükleyin ve en az 2 kontrol noktası girin.'); return null; }
+    const W = rsImg.naturalWidth, H = rsImg.naturalHeight, cs = [[0, 0], [W, 0], [W, H], [0, H]].map(q => T.f(q[0], q[1])), Y0 = Math.min(...cs.map(q => q[0])), Y1 = Math.max(...cs.map(q => q[0])), X0 = Math.min(...cs.map(q => q[1])), X1 = Math.max(...cs.map(q => q[1]));
+    const res = Math.max((Y1 - Y0), (X1 - X0)) / Math.min(4096, Math.max(W, H) * 1.5), cv = document.createElement('canvas'); cv.width = Math.ceil((Y1 - Y0) / res); cv.height = Math.ceil((X1 - X0) / res);
+    const g = cv.getContext('2d'), t = T.t; g.setTransform(t[0] / res, -t[3] / res, t[1] / res, -t[4] / res, (t[2] - Y0) / res, (X1 - t[5]) / res); g.drawImage(rsImg, 0, 0);
+    return { cv, Y0, Y1, X0, X1, t, res }; }
+function rsApply() { const o = rsBuild(); if (!o) return; const l = L.imageOverlay(o.cv.toDataURL('image/png'), [[o.X0, o.Y0], [o.X1, o.Y1]], { opacity: 0.8, interactive: false }).addTo(map); l.bringToBack(); rsLayers.push(l);
+    map.fitBounds([[o.X0, o.Y0], [o.X1, o.Y1]]); $id('rsModal').style.display = 'none'; toast('Raster haritaya yerleştirildi (' + rsGcp.length + ' kontrol noktası).'); }
+function rsRemove() { rsLayers.forEach(l => map.removeLayer(l)); rsLayers = []; }
+function rsExport() { const o = rsBuild(); if (!o) return; const t = o.t;
+    o.cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (rsName || 'raster') + '_koordinatli.png'; a.click();
+        // PGW (kuzey-yukarı hizalı çıktı): piksel boyu, dönüklük yok, sol-üst piksel merkezi
+        const pg = [o.res, 0, 0, -o.res, o.Y0 + o.res / 2, o.X1 - o.res / 2].map(v => v.toFixed(8)).join('\n'); download(pg, (rsName || 'raster') + '_koordinatli.pgw', 'text/plain'); toast('PNG + PGW indirildi.'); });
+}
+
+// ================== İMAR KANUNU 18. MADDE (DOP) HESABI ==================
+let m18Role = {};
+function m18Open() {
+    if (!polys.length) return alert('Önce poligon tanımlayın (Poligon menüsü): eski parseller, yol/park gibi DOP alanları ve yeni parseller.');
+    if (!$id('m18Modal')) document.body.insertAdjacentHTML('beforeend', `<div id="m18Modal" class="modal"><div class="modal-content" style="width:880px;max-width:96vw;max-height:94vh;overflow:auto"><h3>⬠ 18. Madde — Düzenleme Ortaklık Payı (DOP)</h3>
+<div style="font-size:11px;color:#555;margin-bottom:6px">Her poligona rol verin: <b>Eski parsel</b> (düzenleme sahası), <b>DOP alanı</b> (yol, park, meydan, otopark vb.), <b>Yeni parsel</b> (imar parseli). Tapu alanı boş bırakılırsa koordinattan hesaplanan alan kullanılır.</div>
+<label style="font-size:12px">DOP üst sınırı (%): <input type="number" id="m18-max" value="40" step="any" style="width:70px" oninput="m18Calc()"></label>
+<div id="m18-tbl" style="margin:6px 0"></div><div id="m18-res"></div>
+<div class="btn-row"><button class="btn" style="background:#27ae60" onclick="m18Csv()">💾 CSV İNDİR</button><button class="btn" style="background:var(--danger)" onclick="$id('m18Modal').style.display='none'">Kapat</button></div></div></div>`);
+    $id('m18-tbl').innerHTML = '<table class="pr-tbl" style="width:100%"><thead><tr><th>Poligon</th><th>Hesaplanan alan (m²)</th><th>Tapu alanı (m²)</th><th>Rol</th></tr></thead><tbody>' + polys.map(q => { const st = polyStats(q, true), r = m18Role[q.uid] || 'old';
+        return `<tr><td>${q.name}</td><td>${st ? st.area.toFixed(2) : '-'}</td><td><input type="number" step="any" class="m18-tp" data-u="${q.uid}" style="width:100px" oninput="m18Calc()"></td><td><select class="m18-r" data-u="${q.uid}" onchange="m18Calc()"><option value="old"${r === 'old' ? ' selected' : ''}>Eski parsel</option><option value="dop"${r === 'dop' ? ' selected' : ''}>DOP alanı</option><option value="new"${r === 'new' ? ' selected' : ''}>Yeni parsel</option><option value="none"${r === 'none' ? ' selected' : ''}>Dışarıda</option></select></td></tr>`; }).join('') + '</tbody></table>';
+    $id('m18Modal').style.display = 'flex'; m18Calc();
+}
+let m18Out = null;
+function m18Calc() { const A = {}; polys.forEach(q => { const st = polyStats(q, true); A[q.uid] = { q, area: st ? st.area : 0, tp: null, role: 'old' }; });
+    document.querySelectorAll('.m18-tp').forEach(e => { if (e.value !== '') A[e.dataset.u].tp = parseFloat(e.value); }); document.querySelectorAll('.m18-r').forEach(e => { A[e.dataset.u].role = e.value; m18Role[e.dataset.u] = e.value; });
+    const L2 = Object.values(A), old = L2.filter(a => a.role === 'old'), dop = L2.filter(a => a.role === 'dop'), nw = L2.filter(a => a.role === 'new');
+    const sum = (l, f) => l.reduce((t, a) => t + f(a), 0), aOld = sum(old, a => a.tp != null ? a.tp : a.area), aDop = sum(dop, a => a.area), aNew = sum(nw, a => a.area), mx = numIn('m18-max', 40);
+    const rate = aOld ? aDop / aOld * 100 : 0, ok = rate <= mx + 1e-9;
+    const rows = old.map(a => { const ta = a.tp != null ? a.tp : a.area, cut = ta * rate / 100; return { ad: a.q.name, ta, cut, left: ta - cut }; });
+    m18Out = { aOld, aDop, aNew, rate, ok, mx, rows };
+    $id('m18-res').innerHTML = `<table class="pr-tbl" style="width:100%"><tbody><tr><td>Düzenleme sahası (eski parseller)</td><td><b>${aOld.toFixed(2)} m²</b></td></tr><tr><td>DOP alanları toplamı</td><td><b>${aDop.toFixed(2)} m²</b></td></tr><tr><td>DOP oranı</td><td><b style="color:${ok ? '#27ae60' : '#c0392b'}">%${rate.toFixed(2)} ${ok ? '✔ sınır içinde' : '✖ %' + mx + ' sınırını aşıyor'}</b></td></tr><tr><td>Yeni parseller toplamı</td><td><b>${aNew.toFixed(2)} m²</b> (beklenen: ${(aOld - aDop).toFixed(2)} · fark ${(aNew - (aOld - aDop)).toFixed(2)} m²)</td></tr></tbody></table>
+<table class="pr-tbl" style="width:100%;margin-top:6px"><thead><tr><th>Eski parsel</th><th>Alan (m²)</th><th>DOP kesintisi (m²)</th><th>Düzenleme sonrası (m²)</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.ad}</td><td>${r.ta.toFixed(2)}</td><td>${r.cut.toFixed(2)}</td><td>${r.left.toFixed(2)}</td></tr>`).join('')}</tbody></table>`; }
+function m18Csv() { if (!m18Out) return; const o = m18Out; let t = '\uFEFFEski parsel;Alan m2;DOP kesintisi m2;Duzenleme sonrasi m2\n' + o.rows.map(r => [r.ad, r.ta.toFixed(2), r.cut.toFixed(2), r.left.toFixed(2)].join(';')).join('\n') + `\n\nDuzenleme sahasi;${o.aOld.toFixed(2)}\nDOP alani;${o.aDop.toFixed(2)}\nDOP orani %;${o.rate.toFixed(2)}\nUst sinir %;${o.mx}\nYeni parseller;${o.aNew.toFixed(2)}\n`; download(t, '18_madde_DOP.csv', 'text/csv;charset=utf-8'); }
+document.addEventListener('DOMContentLoaded', undoUi);
 </script>
 </body>
 </html>
