@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Pergel v4.5 Smart Field CAD</title>
+    <title>Pergel v5.0 Smart Field CAD</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -540,8 +540,10 @@
 <div><label>Okunabilirlik düzeyi (otomatik):</label><select id="pdf-read"><option value="0.8">Sık – küçük</option><option value="1">Normal</option><option value="1.35" selected>Okunaklı</option><option value="1.8">Çok iri</option></select></div>
 <div><label>Minimum punto (pt):</label><input type="number" id="pdf-minfs" value="8" min="3" max="60" step="any"></div>
 <div><label>Çakışan etiket:</label><select id="pdf-ovl"><option value="shrink" selected>Küçülterek sığdır</option><option value="hide">Gizle</option><option value="force">Yine de yaz</option></select></div></div>
+<label><input type="checkbox" id="pdf-opt" checked>🧠 Algoritmik optimizasyon: sayfaya göre en büyük okunur punto aranır (otomatik modda)</label>
+<label><input type="checkbox" id="pdf-ptauto" checked>Noktaları gerekirse küçült (sık noktalarda yazıya yer açar)</label>
 <label><input type="checkbox" id="pdf-scalefs" checked>Kağıt boyutuna göre ölçekle (A0'da çizgi/ızgara yazısı büyür)</label>
-<div class="pdf-g2"><div><label>Çıktı çözünürlüğü (PNG için DPI):</label><select id="pdf-dpi"><option>72</option><option selected>150</option><option>300</option><option>600</option></select></div><div style="display:flex;align-items:end"><button class="btn btn-small" style="background:#e67e22" onclick="pdfBest()">✨ EN İYİ OKUNABİLİRLİK</button></div></div>
+<div class="pdf-g2"><div><label>Çıktı çözünürlüğü (PNG için DPI):</label><select id="pdf-dpi"><option>72</option><option>96</option><option>150</option><option selected>200</option><option>300</option><option>400</option><option>600</option><option>800</option><option>1200</option></select></div><div style="display:flex;align-items:end"><button class="btn btn-small" style="background:#e67e22" onclick="pdfBest()">✨ EN İYİ OKUNABİLİRLİK</button></div></div>
 <div style="font-size:10px;color:#666">PDF vektördür (DPI'dan bağımsız, yakınlaştırdıkça net). DPI yalnızca PNG çıktısı içindir.</div></div>
 <div><label>Etiket boyutu (pt) — manuel mod:</label><input type="number" id="pdf-lbs" value="6" min="3" max="80" step="any"></div>
                     <div><label>Çizgi kalınlığı (pt):</label><input type="number" id="pdf-lw" value="0.5" min="0.1" max="5" step="any"></div>
@@ -3435,7 +3437,7 @@ const niceUp = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v /
 const niceDown = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e; return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e; };
 function buildPDF(o) {
     const f = v => (+v).toFixed(2), PT_MM = 72 / 25.4, rgbs = h => { const n = parseInt(/^#[0-9a-f]{6}$/i.test(h || '') ? h.slice(1) : '000000', 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map(v => v.toFixed(3)).join(' '); };
-    const sz = { A4: [595.28, 841.89], A3: [841.89, 1190.55], A2: [1190.55, 1683.78], A1: [1683.78, 2383.94], A0: [2383.94, 3370.39] }[o.paper], W = o.land ? sz[1] : sz[0], H = o.land ? sz[0] : sz[1], Mg = 24, TB = (o.frame && o.strip !== false) ? 70 : 0;
+    const sz = { A4: [595.28, 841.89], A3: [841.89, 1190.55], A2: [1190.55, 1683.78], A1: [1683.78, 2383.94], A0: [2383.94, 3370.39] }[o.paper], W = o.land ? sz[1] : sz[0], H = o.land ? sz[0] : sz[1], S = o.scaleFs ? Math.max(1, Math.sqrt(W * H / (841.89 * 1190.55))) : 1, Mg = 24 * Math.sqrt(S), TB = (o.frame && o.strip !== false) ? 70 * S : 0;
     const ax = Mg + 6, ay = Mg + TB + 6, aw = W - 2 * Mg - 12, ah = H - 2 * Mg - TB - 12;
     let sel = null, bb;
     if (o.scope === 'sel') { sel = new Set(psLive()); if (!sel.size) throw new Error('Seçili nokta yok. "Noktaları seç" menüsünü kullanın.'); }
@@ -3460,7 +3462,7 @@ function buildPDF(o) {
     const txt = (t, x, y, fs, q = {}) => { const wd = tw(t, fs, q.bold), an = (q.rot || 0) * Math.PI / 180, ca = Math.cos(an), sa = Math.sin(an), dx = q.align === 'center' ? -wd / 2 : q.align === 'right' ? -wd : 0;
         C.push(`${rg(q.col || '#000000', false)} BT /${q.bold ? 'F2' : 'F1'} ${f(fs)} Tf ${ca.toFixed(4)} ${sa.toFixed(4)} ${(-sa).toFixed(4)} ${ca.toFixed(4)} ${f(x + dx * ca)} ${f(y + dx * sa)} Tm (${pdfStr(t)}) Tj ET`); };
     // ---- sayfa öğeleri: kutu boyutları ve konumları (düzenleyici ile ortak) ----
-    const hasStrip = TB > 0, elOn = id => o.el ? !!o.el[id] : (id !== 'legend' && id !== 'note'), tfs = Math.max(6, o.tfs || 15);
+    const hasStrip = TB > 0, elOn = id => o.el ? !!o.el[id] : (id !== 'legend' && id !== 'note'), tfs = Math.max(6, o.tfs || 15) * S;
     const c1 = Mg + (W - 2 * Mg) * 0.5, c2 = Mg + (W - 2 * Mg) * 0.72;
     const npT = sel ? sel.size : pts.filter(q => !q.virtual && inb(q.y, q.x)).length;
     const infoT = `${new Date().toLocaleDateString('tr-TR')}  |  ${o.paper} ${o.land ? 'Yatay' : 'Dikey'}  |  ${npT} nokta`;
@@ -3471,15 +3473,15 @@ function buildPDF(o) {
     const noteL = String(o.note || '').split(/\r?\n/).map(t => t.trimEnd()).filter(Boolean).slice(0, 14);
     const BX = {};
     if (elOn('title')) BX.title = { w: tw(o.title, tfs, true) + 4, h: tfs + 5 };
-    if (elOn('info')) BX.info = { w: tw(infoT, 7.5) + 4, h: 10 };
-    if (elOn('unit')) BX.unit = { w: tw(unitT, 7) + 4, h: 9 };
-    if (elOn('scale')) BX.scale = { w: Math.max(tw('OLCEK', 8), tw(scT, 18, true)) + 6, h: 32 };
+    if (elOn('info')) BX.info = { w: tw(infoT, 7.5 * S) + 4, h: 10 * S };
+    if (elOn('unit')) BX.unit = { w: tw(unitT, 7 * S) + 4, h: 9 * S };
+    if (elOn('scale')) BX.scale = { w: Math.max(tw('OLCEK', 8 * S), tw(scT, 18 * S, true)) + 6, h: 32 * S };
     if (elOn('bar') && !deg) BX.bar = { w: Lm * k + 18, h: 17 };
     if (elOn('north')) BX.north = { w: 18, h: 50 };
     if (elOn('legend') && legI.length) BX.legend = { w: Math.max(50, ...legI.map(a => tw(a[1], 7))) + 30, h: legI.length * 11 + 14 };
     if (elOn('note') && noteL.length) BX.note = { w: Math.max(...noteL.map(t => tw(t, 8))) + 6, h: noteL.length * 10 + 5 };
     const dflt = id => { const b = BX[id];
-        if (hasStrip) { if (id === 'title') return [Mg + 10, Mg + TB - 26]; if (id === 'info') return [Mg + 10, Mg + TB - 43]; if (id === 'unit') return [Mg + 10, Mg + 10];
+        if (hasStrip) { if (id === 'title') return [Mg + 10, Mg + TB - 26 * S]; if (id === 'info') return [Mg + 10, Mg + TB - 43 * S]; if (id === 'unit') return [Mg + 10, Mg + 10 * S];
             if (id === 'scale') return [c1 + 10, Mg + 13]; if (id === 'bar') return [c2 + 12, Mg + 19]; if (id === 'north') return [W - Mg - 30, Mg + 10];
             if (id === 'legend') return [ax + aw - b.w - 8, ay + 8]; return [ax + 8, ay + 8]; }
         const top = ay + ah - 8;
@@ -3491,17 +3493,16 @@ function buildPDF(o) {
     if (o.geomOnly) return { W, H, Mg, TB, ax, ay, aw, ah, X, Y, k, nDen, bb, BX, hasStrip, c1, c2, sel, gsel, tfs, scT, Lm, legI, noteL, infoT, unitT, deg,
         okPt: q => !q.virtual && layerVis[q.layer] !== false && (sel ? sel.has(q) : inb(q.y, q.x)) };
     C.push(`q ${f(ax)} ${f(ay)} ${f(aw)} ${f(ah)} re W n`);
-    const S = o.scaleFs ? Math.max(1, Math.sqrt(W * H / (841.89 * 1190.55))) : 1;
-    if (o.fsAuto) { const P = pts.filter(q => !q.virtual && layerVis[q.layer] !== false && (sel ? sel.has(q) : inb(q.y, q.x))).map(q => [X(q.y), Y(q.x)]), CL = 30, G = new Map(), key = (a, b) => a + '_' + b;
+    let d20 = 60; { const P = pts.filter(q => !q.virtual && layerVis[q.layer] !== false && (sel ? sel.has(q) : inb(q.y, q.x))).map(q => [X(q.y), Y(q.x)]), CL = 30, G = new Map(), key = (a, b) => a + '_' + b;
         P.forEach((p, i) => { const kk = key(Math.floor(p[0] / CL), Math.floor(p[1] / CL)); (G.get(kk) || G.set(kk, []).get(kk)).push(i); });
         const D = P.map((p, i) => { let m = 2 * CL; const cx = Math.floor(p[0] / CL), cy = Math.floor(p[1] / CL); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) (G.get(key(cx + a, cy + b)) || []).forEach(j => { if (j !== i) m = Math.min(m, Math.hypot(P[j][0] - p[0], P[j][1] - p[1])); }); return m; }).sort((a, b) => a - b);
-        const d20 = D.length ? D[Math.floor(D.length * 0.2)] : 2 * CL; o.lbs = Math.min(80, Math.max(o.minFs || 6, d20 * 0.3 * (o.read || 1))); }
-    else o.lbs = o.lbs * 1;
+        d20 = D.length ? D[Math.floor(D.length * 0.2)] : 2 * CL; }
+    if (o.fsAuto) o.lbs = Math.min(80, Math.max(o.minFs || 6, d20 * 0.3 * (o.read || 1)));
     // koordinat ızgarası
     if (o.grid) { const st = niceUp(w / 5), dec = st >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(st))), fmt = v => v.toFixed(dec);
         for (let e = Math.ceil(bb.E0 / st) * st; e <= bb.E1; e += st) { seg(X(e), ay, X(e), ay + ah, '#b0b0b0', 0.25); if (o.gridlbl !== false) txt(fmt(e), X(e) + 1.5, ay + 2, 5 * S, { col: '#606060' }); }
         for (let n = Math.ceil(bb.N0 / st) * st; n <= bb.N1; n += st) { seg(ax, Y(n), ax + aw, Y(n), '#b0b0b0', 0.25); if (o.gridlbl !== false) txt(fmt(n), ax + 2, Y(n) + 1.5, 5 * S, { col: '#606060' }); } }
-    const lw = o.lw * Math.sqrt(S), okPt = q => !q.virtual && layerVis[q.layer] !== false && (sel ? sel.has(q) : inb(q.y, q.x));
+    const lw = o.lw * Math.sqrt(S), prBase = Math.max(1, lw * 2.2), pr = o.ptAuto ? Math.max(0.4, Math.min(prBase, d20 * 0.2)) : prBase, okPt = q => !q.virtual && layerVis[q.layer] !== false && (sel ? sel.has(q) : inb(q.y, q.x));
     // poligonlar
     if (o.pol) polys.forEach(q => { if (gsel && !q.pts.every(p => gsel.has(p))) return; path(q.pts.map(p => [X(p.y), Y(p.x)]), true, q.color || '#1565c0', lw * 1.4);
         const st = !deg && polyStats(q, true); if (st && inb(st.pos[1], st.pos[0])) txt(`${q.name}  ${st.area.toFixed(2)} m2`, X(st.pos[1]), Y(st.pos[0]), o.lbs * 1.1, { align: 'center', bold: true, col: '#1565c0' }); });
@@ -3509,7 +3510,7 @@ function buildPDF(o) {
     if (o.lns) lns.forEach(l => { if (layerVis[l.layer] === false || (gsel && !(gsel.has(l.from) && gsel.has(l.to)))) return; seg(X(l.from.y), Y(l.from.x), X(l.to.y), Y(l.to.x), l.color || '#0a7d32', lw); });
     // noktalar
     const vis = o.pts || o.lbl ? pts.filter(okPt) : [];
-    if (o.pts) vis.forEach(q => circ(X(q.y), Y(q.x), Math.max(1, lw * 2.2), q.fileColor || '#1f5fbf', true));
+    if (o.pts) vis.forEach(q => circ(X(q.y), Y(q.x), pr, q.fileColor || '#1f5fbf', true));
     // yazılar
     if (o.txt) txts.forEach(t => { if (gsel || !inb(t.y, t.x) || layerVis[t.layer] === false) return; const fs = Math.max(2.5, t.h ? t.h * k : (t.px ? t.px * 0.75 : o.lbs)); txt(t.text, X(t.y), Y(t.x), fs, { rot: t.rot || 0, col: t.color || '#000000' }); });
     // mukayese ölçüleri + bulut
@@ -3523,15 +3524,20 @@ function buildPDF(o) {
     if (o.meas && measCfg) measRows(measCfg).forEach(r => { const x1 = X(r.a.y), y1 = Y(r.a.x), x2 = X(r.b.y), y2 = Y(r.b.x), t = []; if (measCfg.dist) t.push(fm(r.d, measCfg.dec) + ' m'); if (measCfg.az) t.push('Az ' + fmtAng(r.az, measCfg.unit, measCfg.dec));
         let ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI; if (ang > 90 || ang < -90) ang += 180; if (t.length) txt(t.join('  '), (x1 + x2) / 2, (y1 + y2) / 2, o.lbs * 0.9, { rot: ang, align: 'center', col: '#6a1b9a' }); });
     // NADİ etiketleri: çakışma çözümlü yerleşim (pt cinsinden)
-    if (o.lbl) { const dc = $id('lb-declutter').checked && o.ovl !== 'force', dec = Math.max(0, Math.min(6, Math.floor(numIn('lb-dec', 3)))), stack = $id('lb-layout').value === 'stack', p0 = $id('lb-pos').value, fs0 = o.lbs, gp = Math.max(1, lw * 2.2) + 1.5;
+    if (o.lbl) { const dc = $id('lb-declutter').checked && o.ovl !== 'force', dec = Math.max(0, Math.min(6, Math.floor(numIn('lb-dec', 3)))), stack = $id('lb-layout').value === 'stack', p0 = $id('lb-pos').value, gp = pr + 1.5;
+        const run = (fs0, commit, shr) => { let pl = 0, tot = 0;
         const order = dc ? [p0, 'right', 'top', 'bottom', 'left'].filter((v, i, r) => r.indexOf(v) === i) : [p0], G = new Map(), CELL = 40;
         const keys = b => { const r = []; for (let gx = Math.floor(b[0] / CELL); gx <= Math.floor(b[2] / CELL); gx++) for (let gy = Math.floor(b[1] / CELL); gy <= Math.floor(b[3] / CELL); gy++) r.push(gx + '_' + gy); return r; };
         const hit = b => keys(b).some(k2 => (G.get(k2) || []).some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]));
-        vis.forEach(q => { const Ls = lbLines(q, dec); if (!Ls.length) return; let done = false; for (const sc of (o.ovl === 'shrink' ? [1, 0.85, 0.7, 0.58] : [1])) { if (done) break; const fs = fs0 * sc; const lines = stack ? Ls : [Ls.join('  ')], lh = fs * 1.15, bw = Math.max(...lines.map(t => tw(t, fs, false))), bh = lines.length * lh, cx = X(q.y), cy = Y(q.x);
+        vis.forEach(q => { const Ls = lbLines(q, dec); if (!Ls.length) return; tot++; let done = false; for (const sc of (shr ? [1, 0.85, 0.7, 0.58] : [1])) { if (done) break; const fs = fs0 * sc; const lines = stack ? Ls : [Ls.join('  ')], lh = fs * 1.15, bw = Math.max(...lines.map(t => tw(t, fs, false))), bh = lines.length * lh, cx = X(q.y), cy = Y(q.x);
             for (const pos of order) { const b = pos === 'top' ? [cx - bw / 2, cy + gp, cx + bw / 2, cy + gp + bh] : pos === 'bottom' ? [cx - bw / 2, cy - gp - bh, cx + bw / 2, cy - gp]
                 : pos === 'right' ? [cx + gp, cy - bh / 2, cx + gp + bw, cy + bh / 2] : [cx - gp - bw, cy - bh / 2, cx - gp, cy + bh / 2];
                 if (dc && hit(b)) continue; keys(b).forEach(k2 => { if (!G.has(k2)) G.set(k2, []); G.get(k2).push(b); });
-                lines.forEach((t, i) => { const base = b[3] - (i + 1) * lh + fs * 0.25, al = pos === 'left' ? 'right' : pos === 'right' ? 'left' : 'center', xx = pos === 'left' ? b[2] : pos === 'right' ? b[0] : (b[0] + b[2]) / 2; txt(t, xx, base, fs, { align: al }); }); done = true; break; } } }); }
+                lines.forEach((t, i) => { const base = b[3] - (i + 1) * lh + fs * 0.25, al = pos === 'left' ? 'right' : pos === 'right' ? 'left' : 'center', xx = pos === 'left' ? b[2] : pos === 'right' ? b[0] : (b[0] + b[2]) / 2; if (commit) txt(t, xx, base, fs, { align: al }); }); done = true; pl++; break; } } }); return [pl, tot]; };
+        let fsF = o.lbs; const shrk = o.ovl === 'shrink';
+        if (o.fsAuto && o.opt && o.ovl !== 'force' && vis.length) { let lo = Math.max(2, (o.minFs || 6) * 0.5), hi = Math.min(80, o.lbs * 1.6); const ok = f => { const r = run(f, false, false); return !r[1] || r[0] / r[1] >= 0.97; };
+            if (ok(hi)) lo = hi; else for (let it = 0; it < 9; it++) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; } fsF = Math.max(lo, o.minFs || 6); }
+        o.lbs = fsF; run(fsF, true, shrk); }
     C.push('Q');
     // çerçeve + antet + sayfa öğeleri
     if (o.frame) C.push(`0 0 0 RG 1 w ${f(Mg)} ${f(Mg)} ${f(W - 2 * Mg)} ${f(H - 2 * Mg)} re S 0.5 w ${f(ax)} ${f(ay)} ${f(aw)} ${f(ah)} re S`);
@@ -3539,9 +3545,9 @@ function buildPDF(o) {
     Object.keys(BX).forEach(id => { const b = BX[id];
         if (o.elbg && (!hasStrip || b.y >= Mg + TB - 1)) C.push(`1 1 1 rg 0 0 0 RG 0.4 w ${f(b.x - 2)} ${f(b.y - 2)} ${f(b.w + 4)} ${f(b.h + 4)} re B`);
         if (id === 'title') txt(o.title, b.x, b.y + 3, tfs, { bold: true });
-        else if (id === 'info') txt(infoT, b.x, b.y + 2, 7.5, { col: '#404040' });
-        else if (id === 'unit') txt(unitT, b.x, b.y + 2, 7, { col: '#404040' });
-        else if (id === 'scale') { txt('OLCEK', b.x, b.y + 23, 8, { col: '#606060' }); txt(scT, b.x, b.y + 3, 18, { bold: true }); }
+        else if (id === 'info') txt(infoT, b.x, b.y + 2, 7.5 * S, { col: '#404040' });
+        else if (id === 'unit') txt(unitT, b.x, b.y + 2, 7 * S, { col: '#404040' });
+        else if (id === 'scale') { txt('OLCEK', b.x, b.y + 23 * S, 8 * S, { col: '#606060' }); txt(scT, b.x, b.y + 3, 18 * S, { bold: true }); }
         else if (id === 'bar') { const n4 = 4, sw = Lm * k / n4, by = b.y + 1;
             for (let i = 0; i < n4; i++) C.push(`${i % 2 ? '1 1 1' : '0 0 0'} rg 0 0 0 RG 0.4 w ${f(b.x + i * sw)} ${f(by)} ${f(sw)} 5 re B`);
             [0, 2, 4].forEach(i => txt(f(Lm * i / n4).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1') + (i === 4 ? ' m' : ''), b.x + i * sw, by + 8, 6, { align: 'center' })); }
@@ -3594,7 +3600,7 @@ function pdfOpts() {
     const ck = id => $id(id).checked, el = {}; PDF_ELS.forEach(([id]) => el[id] = ck('pe-' + id));
     return { title: $id('pdf-title').value || 'Cikti', paper: $id('pdf-paper').value, land: $id('pdf-land').value === '1', scope: $id('pdf-scope').value, n: numIn('pdf-n', 0), lbs: Math.max(3, numIn('pdf-lbs', 6)), lw: Math.max(0.1, numIn('pdf-lw', 0.5)),
         pts: ck('pdf-pts'), lbl: ck('pdf-lbl'), lns: ck('pdf-lns'), pol: ck('pdf-pol'), txt: ck('pdf-txt'), cmp: ck('pdf-cmp'), meas: ck('pdf-meas'), grid: ck('pdf-grid'), gridlbl: ck('pdf-gridlbl'), frame: ck('pdf-frame'), strip: ck('pdf-strip'), bw: ck('pdf-bw'),
-        ctx: ck('pdf-ctx'), fitAll: ck('pdf-fitall'), table: ck('pdf-table'), fsAuto: $id('pdf-fsmode').value === 'auto', read: numIn('pdf-read', 1), minFs: numIn('pdf-minfs', 6), ovl: $id('pdf-ovl').value, scaleFs: ck('pdf-scalefs'), tpaper: $id('pdf-tpaper').value, elbg: ck('pdf-elbg'), tfs: numIn('pdf-tfs', 15), note: $id('pdf-note').value, el };
+        ctx: ck('pdf-ctx'), fitAll: ck('pdf-fitall'), table: ck('pdf-table'), fsAuto: $id('pdf-fsmode').value === 'auto', read: numIn('pdf-read', 1), minFs: numIn('pdf-minfs', 6), ovl: $id('pdf-ovl').value, scaleFs: ck('pdf-scalefs'), opt: ck('pdf-opt'), ptAuto: ck('pdf-ptauto'), tpaper: $id('pdf-tpaper').value, elbg: ck('pdf-elbg'), tfs: numIn('pdf-tfs', 15), note: $id('pdf-note').value, el };
 }
 function pdfBest() { const big = ['A0', 'A1'].includes($id('pdf-paper').value); $id('pdf-fsmode').value = 'auto'; $id('pdf-read').value = '1.35'; $id('pdf-minfs').value = big ? 10 : 7; $id('pdf-ovl').value = 'shrink'; $id('pdf-scalefs').checked = true; $id('pdf-dpi').value = '300'; $id('lb-declutter').checked = true; pdfPrevSoon(); toast('Okunabilirlik ayarları uygulandı.'); }
 function pdfDraw(g, c, k, H) {   // PDF içerik akışını (üretilen alt küme) canvas'a çizer
@@ -3609,7 +3615,7 @@ function pdfDraw(g, c, k, H) {   // PDF içerik akışını (üretilen alt küme
         a = []; }
 }
 function pdfPng() {
-    try { const o = pdfOpts(); o.rawOut = true; const R = buildPDF(o), [W, H] = R.pgS[0]; let k = +$id('pdf-dpi').value / 72; const MP = 1.2e8; if (W * H * k * k > MP) { k = Math.sqrt(MP / (W * H)); toast('Tarayıcı sınırı: DPI ' + Math.round(k * 72) + ' ile sınırlandı.', 5000); }
+    try { const o = pdfOpts(); o.rawOut = true; const R = buildPDF(o), [W, H] = R.pgS[0]; let k = +$id('pdf-dpi').value / 72; const MP = 1.5e8; if (W * H * k * k > MP) { k = Math.sqrt(MP / (W * H)); toast('Tarayıcı sınırı: DPI ' + Math.round(k * 72) + ' ile sınırlandı.', 5000); }
         const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k); const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); pdfDraw(g, R.pages[0], k, H);
         cv.toBlob(b => { const x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = (o.title.replace(/[^\w-]+/g, '_') || 'Cikti') + '_' + Math.round(k * 72) + 'dpi.png'; x.click(); toast(`PNG: ${cv.width}×${cv.height} px (${Math.round(k * 72)} DPI)`, 5000); });
     } catch (e) { alert('PNG oluşturulamadı: ' + e.message); }
