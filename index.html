@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Pergel v5.0 Smart Field CAD</title>
+    <title>Pergel v4.5 Smart Field CAD</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -246,7 +246,7 @@
 <div class="sidebar">
     <div class="accordion-item">
         <div class="accordion-header">📂 DOSYA & PROJE</div>
-        <div class="accordion-content"><div class="btn-row"><button  class="btn " style="background:#2980b9" onclick="document.getElementById('fileIn').click()">📥 İÇE AKTAR (Çoklu)</button><button  class="btn " style="background:#c0392b" onclick="clearAllPoints()">🗑️ TÜMÜNÜ TEMİZLE</button></div><input type="file" id="fileIn" hidden multiple onchange="loadFile(this)" accept=".ncn,.txt,.xyz,.csv,.xls,.xlsx,.dxf,.kml,.kmz,.geojson,.json"><div class="section-subtitle">Proje (poligonlar dahil)</div><div class="btn-row"><button  class="btn btn-small" style="background:#16a085" onclick="saveProject()">💾 PROJE KAYDET</button><button  class="btn btn-small" style="background:#2980b9" onclick="document.getElementById('projIn').click()">📂 PROJE AÇ</button></div><input type="file" id="projIn" hidden accept=".json" onchange="openProject(this)"><button  class="btn btn-small" style="background:#7f8c8d" onclick="undo()">↩️ GERİ AL (Ctrl+Z)</button></div>
+        <div class="accordion-content"><div class="btn-row"><button  class="btn " style="background:#2980b9" onclick="document.getElementById('fileIn').click()">📥 İÇE AKTAR (Çoklu · DWG/DXF dahil)</button><button class="btn btn-small" style="background:#34495e" onclick="dwgConvertPick()">DWG → DXF DÖNÜŞTÜR</button><button class="btn btn-small" style="background:#566573" onclick="dwgSetBase()">⚙ DWG MOTOR YOLU</button><button  class="btn " style="background:#c0392b" onclick="clearAllPoints()">🗑️ TÜMÜNÜ TEMİZLE</button></div><input type="file" id="fileIn" hidden multiple onchange="loadFile(this)" accept=".ncn,.txt,.xyz,.csv,.xls,.xlsx,.dxf,.dwg,.kml,.kmz,.geojson,.json"><div class="section-subtitle">Proje (poligonlar dahil)</div><div class="btn-row"><button  class="btn btn-small" style="background:#16a085" onclick="saveProject()">💾 PROJE KAYDET</button><button  class="btn btn-small" style="background:#2980b9" onclick="document.getElementById('projIn').click()">📂 PROJE AÇ</button></div><input type="file" id="projIn" hidden accept=".json" onchange="openProject(this)"><button  class="btn btn-small" style="background:#7f8c8d" onclick="undo()">↩️ GERİ AL (Ctrl+Z)</button></div>
     </div>
     <div class="accordion-item">
         <div class="accordion-header">📤 DIŞA AKTAR & PDF ÇIKTI</div>
@@ -301,6 +301,7 @@
         <div class="accordion-header">🔍 MUKAYESE & ALIM</div>
         <div class="accordion-content">
             <button class="btn" style="background:#8e44ad" onclick="openCmpModal()">🔍 MUKAYESE MODU (iki alım grubunu karşılaştır)</button>
+<button class="btn" style="background:#6c3483" onclick="openCmpModal(); $id('cm-m').value = 'obj'">📏 ALIM ↔ ÇİZİM (en yakın obje) FARKI</button>
             <button class="btn" style="background:#16a085" onclick="openMeasModal()">🖨️ ALIMLAR ARASI MESAFE & AÇI YAZDIR</button>
             <div class="btn-row">
                 <button class="btn btn-small" style="background:#2980b9" onclick="countAlim()">🔢 ALIM SAYISINI BUL</button>
@@ -641,7 +642,7 @@
         </div>
         <div id="cm-info" style="background:#f4f6f7;padding:6px;border-radius:4px;margin-bottom:8px"></div>
         <div class="btn-row">
-            <div><label>Eşleştirme yöntemi:</label><select id="cm-m"><option value="nearest">En yakın alım (konuma göre)</option><option value="id">Nokta No'ya göre</option></select></div>
+            <div><label>Eşleştirme yöntemi:</label><select id="cm-m"><option value="nearest">En yakın alım (konuma göre)</option><option value="id">Nokta No'ya göre</option><option value="obj">En yakın ÇİZİM OBJESİ (hat / poligon kenarı) ile fark</option></select></div>
             <div><label>Eşleştirme yarıçapı (m, 0=sınırsız):</label><input type="number" id="cm-rad" value="0" step="any" min="0"></div>
         </div>
         <div class="btn-row">
@@ -758,12 +759,12 @@
             <div class="grid-2">
                 <div>
                     <label>1. Nebati Yüzey (Orijinal Zemin):</label>
-                    <input type="file" multiple onchange="loadKubaFile(this, 'nebati')" accept=".ncn,.txt,.xyz,.csv,.xls,.xlsx,.dxf,.kml,.kmz,.geojson,.json">
+                    <input type="file" multiple onchange="loadKubaFile(this, 'nebati')" accept=".ncn,.txt,.xyz,.csv,.xls,.xlsx,.dxf,.dwg,.kml,.kmz,.geojson,.json">
                     <div id="nebati-file-list" style="font-size:10px; color:#aaa; margin-top:-10px; margin-bottom:10px;">Henüz dosya yüklenmedi.</div>
                 </div>
                 <div>
                     <label>2. Kazı / Dolgu Sonrası Nihai Yüzey:</label>
-                    <input type="file" multiple onchange="loadKubaFile(this, 'kazi')" accept=".ncn,.txt,.xyz,.csv,.xls,.xlsx,.dxf,.kml,.kmz,.geojson,.json">
+                    <input type="file" multiple onchange="loadKubaFile(this, 'kazi')" accept=".ncn,.txt,.xyz,.csv,.xls,.xlsx,.dxf,.dwg,.kml,.kmz,.geojson,.json">
                     <div id="kazi-file-list" style="font-size:10px; color:#aaa; margin-top:-10px; margin-bottom:10px;">Henüz dosya yüklenmedi.</div>
                 </div>
             </div>
@@ -1396,11 +1397,44 @@ function latLonToTM(lat, lon, cm, k0 = 1.0) {
     return { e: 500000 + k0 * A * E, n: k0 * A * N };
 }
 
+// ---- DWG desteği: libredwg (WASM, GPL-3.0) ilk kullanımda CDN'den yüklenir, DWG -> DXF çevrilir, mevcut DXF okuyucu kullanılır ----
+let dwgLib = null, dwgMod = null, dwgInfo = '', dwgFb = false;
+const DWG_VER = { AC1012: 'R13', AC1014: 'R14', AC1015: '2000', AC1018: '2004', AC1021: '2007', AC1024: '2010', AC1027: '2013', AC1032: '2018+' };
+function dwgSetBase() { const v = prompt('DWG motoru klasör/URL (içinde dist/ ve wasm/ olmalı). Boş = varsayılan CDN:', localStorage.getItem('dwgBase') || ''); if (v === null) return; try { v.trim() ? localStorage.setItem('dwgBase', v.trim().replace(/\/$/, '')) : localStorage.removeItem('dwgBase'); } catch (e) {} dwgLib = null; toast('DWG motoru yolu kaydedildi.'); }
+async function dwgLoad() {
+    if (dwgLib) return dwgLib; toast('DWG motoru yükleniyor (ilk seferde ~8 MB, internet gerekir)…', 8000);
+    let custom = null; try { custom = localStorage.getItem('dwgBase'); } catch (e) {}
+    const V = '@mlightcad/libredwg-web@0.9.10', bases = [custom, 'https://cdn.jsdelivr.net/npm/' + V, 'https://unpkg.com/' + V, 'https://fastly.jsdelivr.net/npm/' + V].filter(Boolean); let err;
+    for (const b of bases) { try { const mod = await import(b + '/dist/libredwg-web.js'); dwgLib = await mod.LibreDwg.create(b + '/wasm'); dwgMod = mod; return dwgLib; } catch (e) { err = e; } }
+    throw err;
+}
+// Yedek yol: dwg_write_dxf başarısızsa nesne modeli (convert) üzerinden temel DXF üretir
+function dwgDbToDxf(lib, buf) {
+    const d = lib.dwg_read_data(buf, dwgMod.Dwg_File_Type.DWG); if (!d) return null; const db = lib.convert(d); try { lib.dwg_free(d); } catch (e) {}
+    const o = ['0\nSECTION\n2\nENTITIES'], n = (c, v) => o.push(c + '\n' + v), P = (p, c = 10) => { n(c, p.x); n(c + 10, p.y); n(c + 20, p.z || 0); }, st = (t, e) => { n(0, t); n(8, e.layer || '0'); }, DEG = 180 / Math.PI, tx = t => String(t || '').replace(/[\r\n]+/g, ' '); let k = 0;
+    for (const e of db.entities || []) { k++; switch (e.type) {
+        case 'LINE': st('LINE', e); P(e.startPoint); P(e.endPoint, 11); break; case 'POINT': st('POINT', e); P(e.position); break; case 'CIRCLE': st('CIRCLE', e); P(e.center); n(40, e.radius); break;
+        case 'ARC': st('ARC', e); P(e.center); n(40, e.radius); n(50, e.startAngle * DEG); n(51, e.endAngle * DEG); break;
+        case 'TEXT': st('TEXT', e); P(e.startPoint); n(40, e.textHeight || 1); n(1, tx(e.text)); n(50, (e.rotation || 0) * DEG); break;
+        case 'MTEXT': st('MTEXT', e); P(e.insertionPoint); n(40, e.textHeight || 1); n(1, tx(e.text)); break;
+        case 'LWPOLYLINE': st('LWPOLYLINE', e); n(90, e.vertices.length); n(70, (e.flag & 512) ? 1 : 0); n(38, e.elevation || 0); e.vertices.forEach(v => { n(10, v.x); n(20, v.y); if (v.bulge) n(42, v.bulge); }); break;
+        default: k--; } }
+    if (!k) return null; o.push('0\nENDSEC\n0\nEOF'); return new TextEncoder().encode(o.join('\n'));
+}
+async function dwgToDxf(buf) {
+    let lib; try { lib = await dwgLoad(); } catch (e) { throw new Error('DWG motoru yüklenemedi (internet bağlantısını kontrol edin veya "DWG MOTOR YOLU" ile yerel klasör verin): ' + e.message); }
+    const ver = String.fromCharCode(...new Uint8Array(buf, 0, 6)); dwgInfo = DWG_VER[ver] ? `AutoCAD ${DWG_VER[ver]} (${ver})` : ver; dwgFb = false;
+    let out = null; try { out = lib.dwg_write_dxf(buf); } catch (e) {}
+    if (!out || !out.length) { try { out = dwgDbToDxf(lib, buf); dwgFb = !!out; } catch (e) { out = null; } }
+    if (!out || !out.length) throw new Error('DWG okunamadı (' + dwgInfo + '): desteklenmeyen sürüm, şifreli veya bozuk dosya. CAD programında DXF olarak kaydedip deneyin.'); return out;
+}
+function dwgConvertPick() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.dwg'; i.onchange = async () => { const f = i.files[0]; if (!f) return;
+    try { const o = await dwgToDxf(await readFileAs(f, 'buf')); download(new Blob([o], { type: 'application/dxf' }), f.name.replace(/\.dwg$/i, '') + '.dxf', 'application/dxf'); toast('DWG → DXF dönüştürüldü.'); } catch (e) { alert(e.message); } }; i.click(); }
 async function readAnyFile(file, format, lineTarget) {
     const ext = file.name.split('.').pop().toLowerCase();
     const arr = [];
     if (ext === 'xls' || ext === 'xlsx') { parseExcel(await readFileAs(file, 'buf'), arr); }
-    else if (ext === 'dxf') { const t0 = txts.length; lastDxfStat = parseDXF(await readFileAs(file, 'buf'), arr, lineTarget); dxfAdoptPointNames(arr, t0); }
+    else if (ext === 'dxf' || ext === 'dwg') { const t0 = txts.length; let buf = await readFileAs(file, 'buf'); if (/^AC10/.test(String.fromCharCode(...new Uint8Array(buf, 0, 6)))) buf = await dwgToDxf(buf); lastDxfStat = parseDXF(buf, arr, lineTarget); dxfAdoptPointNames(arr, t0); dxfCircleNames(arr, t0); dxfSanity(arr); if (dwgInfo && lastDxfStat) { lastDxfStat.warn.unshift('DWG: ' + dwgInfo + (dwgFb ? ' · yedek yöntemle okundu (yalnız çizgi, daire, yay, yazı, nokta, polyline)' : '')); dwgInfo = ''; dwgFb = false; } }
     else if (ext === 'kmz') {
         const zip = await JSZip.loadAsync(await readFileAs(file, 'buf'));
         const keys = Object.keys(zip.files).filter(n => n.toLowerCase().endsWith('.kml') && !n.startsWith('__MACOSX'));
@@ -1543,7 +1577,7 @@ function updateTextSizes() {
     });
 }
 function dxfUnsupNote(name) {
-    if (!/\.dxf$/i.test(name) || !lastDxfStat) return '';
+    if (!/\.(dxf|dwg)$/i.test(name) || !lastDxfStat) return '';
     const u = Object.entries(lastDxfStat.unsup).map(([k, v]) => `${k}×${v}`).join(', ');
     return (u ? ` [desteklenmeyen: ${u}]` : '') + (lastDxfStat.warn.length ? ` ⚠️ ${lastDxfStat.warn.join('; ')}` : '');
 }
@@ -1579,6 +1613,28 @@ function addCircleLines(cy, cx, r, layer) {
 }
 
 // Bu programın yazdığı DXF'i geri okurken: NOKTA_NO katmanındaki yazıları en yakın noktanın numarası yap, yazıyı tekrar etme
+// Daire merkezi noktaları ("Katman_12") -> en yakın isim yazısı (AK1016) ve "Z=11.43" yazısından kot
+function dxfCircleNames(arr, t0) {
+    const C = arr.filter(p => p.layer && typeof p.id === 'string' && p.id.startsWith(p.layer + '_') && /^\d+$/.test(p.id.slice(p.layer.length + 1)));
+    const T = txts.slice(t0), NM = /^[A-Za-zÇĞİÖŞÜçğıöşü]{1,6}[-_. ]?\d+[A-Za-z]?$/, ZR = /^\s*Z\s*[=:]\s*(-?\d+(?:[.,]\d+)?)\s*$/i;
+    const names = T.filter(t => NM.test(String(t.text).trim())), zs = T.filter(t => ZR.test(String(t.text)));
+    if (!C.length || !names.length) return;
+    const nn = C.map(p => { let b = null, bd = Infinity; names.forEach(t => { const d = Math.hypot(t.y - p.y, t.x - p.x); if (d < bd) { bd = d; b = t; } }); return { p, t: b, d: bd }; });
+    const ds = nn.map(r => r.d).sort((a, b) => a - b), cap = ds[Math.floor(ds.length / 2)] * 3, cnt = new Map(), used = new Set(); let ren = 0, zFix = 0, zBad = 0;
+    nn.forEach(r => { if (r.d > cap) return; const base = String(r.t.text).trim(), n = (cnt.get(r.t) || 0) + 1; cnt.set(r.t, n); r.p.id = n === 1 ? base : base + '_' + n; used.add(r.t); ren++;
+        let zt = null, zd = Infinity; zs.forEach(z => { const d = Math.hypot(z.y - r.t.y, z.x - r.t.x); if (d < zd) { zd = d; zt = z; } });
+        if (zt && zd < 5 * (r.t.h || 1)) { const zv = parseFloat(String(zt.text).match(ZR)[1].replace(',', '.')); used.add(zt); if (Math.abs(r.p.z) < 1e-9) { r.p.z = zv; zFix++; } else if (Math.abs(r.p.z - zv) > 0.005) zBad++; } });
+    txts = txts.filter(t => !used.has(t));
+    if (lastDxfStat) lastDxfStat.warn.push(`${ren}/${C.length} daire noktası isim yazısından adlandırıldı (aynı yazıya düşen 2. nokta "_2" eki alır)` + (zFix ? `; ${zFix} noktanın Z'si "Z=" yazısından alındı` : '') + (zBad ? `; ${zBad} noktada Z ile "Z=" yazısı arasında >5 mm fark var` : ''));
+}
+// İçe aktarma sonrası koordinat sağlık kontrolü
+function dxfSanity(arr) {
+    if (!arr.length || !lastDxfStat) return; const r = f => arr.reduce((m, p) => [Math.min(m[0], f(p)), Math.max(m[1], f(p))], [Infinity, -Infinity]), Y = r(p => p.y), X = r(p => p.x), Z = r(p => p.z || 0), w = lastDxfStat.warn;
+    w.push(`koordinat aralığı Y ${Y[0].toFixed(3)}…${Y[1].toFixed(3)}, X ${X[0].toFixed(3)}…${X[1].toFixed(3)}, Z ${Z[0].toFixed(3)}…${Z[1].toFixed(3)}`);
+    if (Z[0] === 0 && Z[1] === 0) w.push('tüm Z değerleri 0 (kot bilgisi yok veya okunamadı)');
+    if (Math.max(Math.abs(Y[0]), Math.abs(Y[1]), Math.abs(X[0]), Math.abs(X[1])) > 1e8) w.push('çok büyük koordinat: birim/ölçek hatası olabilir');
+    if (Y[1] - Y[0] < 1e-9 && X[1] - X[0] < 1e-9 && arr.length > 1) w.push('tüm noktalar aynı konumda');
+}
 function dxfAdoptPointNames(arr, t0) {
     const T = txts.slice(t0).filter(t => /^NOKTA_(NO|KOT|KOD)$/i.test(t.layer || '')); if (!T.length || !arr.length) return;
     const OFF = { NO: [0.4, 0.4], KOT: [0.4, -1.2], KOD: [0.4, 1.8] };   // yazı konumu = nokta + (dx, dy) × yazı yüksekliği
@@ -3208,7 +3264,7 @@ function measCSV() {
 
 // ---- Mukayese modu ----
 function openCmpModal() {
-    cmGroups = cmpSources(); if (cmGroups.length < 2) return toast('Mukayese için en az 2 alım grubu gerekir (iki dosya yükleyin ya da Kübaj yüzeylerini yükleyin).', 5000);
+    cmGroups = cmpSources(); if (cmGroups.length < 2 && !(cmGroups.length && lns.length)) return toast('Mukayese için en az 2 alım grubu gerekir (iki dosya yükleyin ya da Kübaj yüzeylerini yükleyin).', 5000);
     const o = cmGroups.map((g, i) => `<option value="${i}">${escH(g.n)} (${g.l.length})</option>`).join('');
     $id('cm-a').innerHTML = o; $id('cm-b').innerHTML = o; $id('cm-b').value = Math.min(1, cmGroups.length - 1);
     $id('cmpModal').style.display = 'flex'; cmInfo();
@@ -3219,10 +3275,11 @@ function cmInfo() {
 }
 function runCompare() {
     const A = cmGroups[+$id('cm-a').value], B = cmGroups[+$id('cm-b').value];
-    if (!A || !B || A === B) return alert('Birbirinden farklı iki grup seçin.');
-    const byId = $id('cm-m').value === 'id', rad0 = Math.abs(numIn('cm-rad', 0)), rad = rad0 || 1, ptol = numIn('cm-ptol', 0.05), ztol = numIn('cm-ztol', 0.05);
+    if (!A || !B || (A === B && $id('cm-m').value !== 'obj')) return alert('Birbirinden farklı iki grup seçin.');
+    const mode = $id('cm-m').value, byId = mode === 'id', rad0 = Math.abs(numIn('cm-rad', 0)), rad = rad0 || 1, ptol = numIn('cm-ptol', 0.05), ztol = numIn('cm-ztol', 0.05);
     const size = Math.max(6, numIn('cm-size', 11)), pairs = [], uA = new Set(), uB = new Set();
-    if (byId) {
+    if (mode === 'obj') cmObjPairs(A, B, rad0, pairs, uA);
+    else if (byId) {
         const m = new Map(); B.l.forEach(p => { const k = String(p.srcId || p.id); if (!m.has(k)) m.set(k, p); });
         A.l.forEach(a => { const b = m.get(String(a.srcId || a.id)); if (b && b !== a && !uB.has(b)) { pairs.push([a, b]); uA.add(a); uB.add(b); } });
     } else {
@@ -3248,7 +3305,7 @@ function runCompare() {
             L.circleMarker([r.b.x, r.b.y], { radius: 4, color: '#f39c12', fillOpacity: 1, interactive: false }).addTo(lyrCmp);
             if (lbl) lblMk(lyrCmp, [(r.a.x + r.b.x) / 2, (r.a.y + r.b.y) / 2], `<div class="meas-seg" style="font-size:${size}px;color:${c}">${fmDist(r.d2, 3)}</div>`); });
         A.l.filter(p => !uA.has(p)).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#9b59b6', fill: false, interactive: false }).addTo(lyrCmp));
-        B.l.filter(p => !uB.has(p)).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#95a5a6', dashArray: '3 3', fill: false, interactive: false }).addTo(lyrCmp));
+        (mode === 'obj' ? [] : B.l.filter(p => !uB.has(p))).forEach(p => L.circleMarker([p.x, p.y], { radius: 7, color: '#95a5a6', dashArray: '3 3', fill: false, interactive: false }).addTo(lyrCmp));
     }
     const st = k => { const v = R.map(r => r[k]), n = v.length || 1; return { mean: v.reduce((a, x) => a + x, 0) / n, max: v.reduce((m, x) => Math.max(m, Math.abs(x)), 0), rms: Math.sqrt(v.reduce((a, x) => a + x * x, 0) / n) }; };
     const s2 = st('d2'), sz = st('dz'), bad = R.filter(r => r.bad).length;
@@ -3261,6 +3318,27 @@ function runCompare() {
         `<div style="max-height:34vh;overflow:auto"><table class="pr-tbl"><thead><tr><th>#</th><th>A</th><th>B</th><th>ΔY</th><th>ΔX</th><th>ΔZ</th><th>2B (m)</th><th>3B (m)</th><th>Durum</th></tr></thead><tbody>` +
         R.slice(0, 300).map((r, i) => `<tr style="cursor:pointer" onclick="cmZoom(${i})"><td>${i + 1}</td><td>${escH(r.a.id)}</td><td>${escH(r.b.id)}</td><td>${fm(r.dy, 3)}</td><td>${fm(r.dx, 3)}</td><td>${fm(r.dz, 3)}</td><td>${fm(r.d2, 3)}</td><td>${fm(r.d3, 3)}</td><td>${r.bad ? '⚠️' : '✔'}</td></tr>`).join('') +
         `</tbody></table></div>` + (R.length > 300 ? `<div style="font-size:10px;color:#777">İlk 300 eşleşme listelendi; tamamı için CSV indirin.</div>` : '');
+}
+// A grubu alımlarının, çizim hatlarına (B grubunun hatları; yoksa tüm hatlar) en yakın uzaklığı ve kot farkı
+function cmObjPairs(A, B, rad0, pairs, uA) {
+    const Aset = new Set(A.l), Bset = new Set(B.l), same = A === B;
+    let S = lns.filter(l => l.from && l.to && (same || !(Aset.has(l.from) || Aset.has(l.to))));
+    const Bl = same ? [] : S.filter(l => Bset.has(l.from) || Bset.has(l.to)); if (Bl.length) S = Bl;
+    S = S.map((l, i) => ({ y1: l.from.y, x1: l.from.x, z1: l.from.z || 0, y2: l.to.y, x2: l.to.x, z2: l.to.z || 0, i })).filter(q => q.y1 !== q.y2 || q.x1 !== q.x2);
+    if (!S.length) return toast('Çizimde hat bulunamadı (DXF/DWG hatlarını içe aktarın).', 5000);
+    let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity; S.forEach(q => { y0 = Math.min(y0, q.y1, q.y2); y1 = Math.max(y1, q.y1, q.y2); x0 = Math.min(x0, q.x1, q.x2); x1 = Math.max(x1, q.x1, q.x2); });
+    const cs = Math.max(1e-6, rad0 || 0, Math.max(y1 - y0, x1 - x0) / Math.max(8, Math.sqrt(S.length) * 1.5)), G = new Map(), big = [], K = (a, b) => a + '_' + b;
+    S.forEach(q => { const ya = Math.floor(Math.min(q.y1, q.y2) / cs), yb = Math.floor(Math.max(q.y1, q.y2) / cs), xa = Math.floor(Math.min(q.x1, q.x2) / cs), xb = Math.floor(Math.max(q.x1, q.x2) / cs);
+        if ((yb - ya + 1) * (xb - xa + 1) > 400) { big.push(q); return; }
+        for (let i = ya; i <= yb; i++) for (let j = xa; j <= xb; j++) { const k = K(i, j); if (!G.has(k)) G.set(k, []); G.get(k).push(q); } });
+    const seg = (p, q) => { const dy = q.y2 - q.y1, dx = q.x2 - q.x1, t = Math.max(0, Math.min(1, ((p.y - q.y1) * dy + (p.x - q.x1) * dx) / (dy * dy + dx * dx))), fy = q.y1 + t * dy, fx = q.x1 + t * dx;
+        return { d: Math.hypot(p.y - fy, p.x - fx), fy, fx, fz: (q.z1 === 0 && q.z2 === 0) ? (p.z || 0) : q.z1 + t * (q.z2 - q.z1), q }; };   // çizim 2B ise (z=0) kot farkı 0 alınır
+    const maxK = rad0 ? Math.ceil(rad0 / cs) + 1 : Math.ceil(Math.max(y1 - y0, x1 - x0) / cs) + 2;
+    A.l.forEach(p => { let best = null; const seen = new Set(), chk = q => { if (seen.has(q)) return; seen.add(q); const r = seg(p, q); if (!best || r.d < best.d) best = r; };
+        big.forEach(chk); const ci = Math.floor(p.y / cs), cj = Math.floor(p.x / cs);
+        for (let k = 0; k <= maxK; k++) { if (best && best.d <= (k - 1) * cs) break; for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== k) continue; (G.get(K(ci + i, cj + j)) || []).forEach(chk); } }
+        if (best && (!rad0 || best.d <= rad0)) { pairs.push([p, { id: 'Hat' + (best.q.i + 1), y: best.fy, x: best.fx, z: best.fz, virtual: true }]); uA.add(p); } });
+    toast(`${pairs.length} alım için en yakın çizim hattı bulundu (${S.length} hat tarandı).`, 5000);
 }
 function cmZoom(i) {
     const r = cmpRes && cmpRes.R[i]; if (!r) return; $id('cmpModal').style.display = 'none';
