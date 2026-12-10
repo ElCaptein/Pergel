@@ -1,13 +1,13 @@
-name: Pergel Sifreli Surum ve EXE
+name: Pergel HWID Lisansli Surum
 
 on:
   push:
     tags:
-      - 'v*' # v1.0.0, v1.0.1 gibi sürüm etiketi bastığında otomatik yayınlar
-  workflow_dispatch: # Actions sekmesinden istediğin zaman manuel de çalıştırabilirsin
+      - 'v*'
+  workflow_dispatch:
 
 permissions:
-  contents: write # Releases sayfasına otomatik .exe yüklemek için gerekli izin
+  contents: write
 
 jobs:
   build-windows:
@@ -26,74 +26,162 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Surum numarasini belirle
-        id: get_version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -match "refs/tags/v(.*)") {
-            $ver = $matches[1]
-          } else {
-            $ver = "1.0.0"
-          }
+          if ($env:GITHUB_REF -match "refs/tags/v(.*)") { $ver = $matches[1] } else { $ver = "1.0.0" }
           echo "VERSION=$ver" >> $env:GITHUB_ENV
 
-      - name: Tauri yapisini kur ve kodlari sifrele (Obfuscate)
+      - name: Tauri yapisini kur ve Gercek Donanim Kimligi (HWID) + Lisans sistemini ekle
         shell: pwsh
         run: |
           npx create-tauri-app@latest pergel-app --template vanilla --manager npm --identifier com.pergel.cadgis --yes
-          npm install -g javascript-obfuscator html-minifier-terser
-          
-          # index.html icindeki <script> bloklarini bulup tek tek sifreleyen PowerShell betigi
-          $html = Get-Content "index.html" -Raw -Encoding UTF8
-          $pattern = '(?s)(<script(?![^>]*\bsrc=)[^>]*>)(.*?)(</script>)'
-          $evaluator = {
-            param($m)
-            $openTag = $m.Groups[1].Value
-            $jsCode = $m.Groups[2].Value
-            $closeTag = $m.Groups[3].Value
-            if ([string]::IsNullOrWhiteSpace($jsCode)) { return $m.Value }
-            Set-Content -Path "temp_raw.js" -Value $jsCode -Encoding UTF8
-            npx javascript-obfuscator temp_raw.js --output temp_obf.js --compact true --control-flow-flattening true --string-array true --string-array-encoding 'base64'
-            $obfCode = Get-Content "temp_obf.js" -Raw -Encoding UTF8
-            return "$openTag`n$obfCode`n$closeTag"
+          npm install -g javascript-obfuscator
+
+          # 1. Rust tarafina Windows gercek donanim kimligini (MachineGuid) okuyan komut ekle
+          $rustCode = @'
+          use std::process::Command;
+
+          #[tauri::command]
+          fn get_machine_guid() -> String {
+              let output = Command::new("reg")
+                  .args(["query", "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"])
+                  .output();
+              if let Ok(out) = output {
+                  let stdout = String::from_utf8_lossy(&out.stdout);
+                  for line in stdout.lines() {
+                      if line.contains("MachineGuid") {
+                          if let Some(val) = line.split_whitespace().last() {
+                              return val.to_string();
+                          }
+                      }
+                  }
+              }
+              "FALLBACK-GUID-2026".to_string()
           }
-          $obfuscatedHtml = [regex]::Replace($html, $pattern, $evaluator)
-          Set-Content -Path "pergel-app/src/index.html" -Value $obfuscatedHtml -Encoding UTF8
-          
-          Remove-Item -Path "pergel-app/src/main.js" -ErrorAction SilentlyContinue
-          Remove-Item -Path "pergel-app/src/styles.css" -ErrorAction SilentlyContinue
 
-      - name: Ikon, Surum ve Pencere Ayarlarini Yap
-        working-directory: pergel-app
-        shell: pwsh
-        run: |
-          npm install
-          if (Test-Path "../icon.png") {
-            npx tauri icon ../icon.png
+          #[cfg_attr(mobile, tauri::mobile_entry_point)]
+          pub fn run() {
+              tauri::Builder::default()
+                  .invoke_handler(tauri::generate_handler![get_machine_guid])
+                  .run(tauri::generate_context!())
+                  .expect("error while running tauri application");
           }
-          $confPath = "src-tauri/tauri.conf.json"
-          $json = Get-Content $confPath -Raw | ConvertFrom-Json
-          $json.productName = "Pergel CAD-GIS"
-          $json.version = $env:VERSION
-          $json.app.windows[0].title = "Pergel CAD-GIS v$($env:VERSION)"
-          $json.app.windows[0].width = 1366
-          $json.app.windows[0].height = 768
-          $json.app.windows[0] | Add-Member -NotePropertyName "maximized" -NotePropertyValue $true -Force
-          $json | ConvertTo-Json -Depth 10 | Set-Content $confPath
+          '@
+          Set-Content -Path "pergel-app/src-tauri/src/lib.rs" -Value $rustCode -Encoding UTF8
 
-      - name: EXE Derle
-        working-directory: pergel-app
-        run: npm run tauri build
+          # 2. Harici Lisans ve 10 Gunluk Trial Koruma Dosyasi Olustur
+          $guardJs = @'
+          (async function() {
+            const MASTER_SECRET = "PRGL_9823_KONYA_BCN_SECRET_KEY_2026";
+            const TRIAL_DAYS = 10;
 
-      - name: GitHub Releases Sayfasinda Yayinla
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: pergel-app/src-tauri/target/release/bundle/nsis/*.exe
-          name: Pergel CAD-GIS v${{ env.VERSION }}
-          body: "Pergel CAD-GIS v${{ env.VERSION }} Windows kurulum dosyası (kod korumalı sürüm)."
+            async function sha256Hex(msg) {
+              const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(msg));
+              return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+            }
 
-      - name: Artifacts Olarak da Kaydet
-        uses: actions/upload-artifact@v4
-        with:
-          name: Pergel-CAD-GIS-v${{ env.VERSION }}-Setup
-          path: pergel-app/src-tauri/target/release/bundle/nsis/*.exe
+            async function hmacSha256(secret, message) {
+              const enc = new TextEncoder();
+              const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+              const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+              return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+            }
+
+            async function getDeviceId() {
+              let rawGuid = "";
+              try {
+                if (window.__TAURI__ && window.__TAURI__.core) {
+                  rawGuid = await window.__TAURI__.core.invoke("get_machine_guid");
+                }
+              } catch (e) {}
+              if (!rawGuid) {
+                rawGuid = localStorage.getItem("prgl_fallback_id") || crypto.randomUUID();
+                localStorage.setItem("prgl_fallback_id", rawGuid);
+              }
+              const hash = await sha256Hex("PERGEL_HWID::" + rawGuid);
+              return "PRGL-" + hash.slice(0, 4) + "-" + hash.slice(4, 8);
+            }
+
+            async function verifyLicense(key, hwid) {
+              if (!key) return { valid: false };
+              const parts = key.trim().toUpperCase().split("-");
+              if (parts.length !== 6 || parts[0] !== "KEY") return { valid: false };
+              const expiryHex = parts[1];
+              const sig = parts[2] + parts[3] + parts[4] + parts[5];
+              const expiryTs = parseInt(expiryHex, 16);
+              if (isNaN(expiryTs)) return { valid: false };
+
+              const expectedSig = (await hmacSha256(MASTER_SECRET, `${hwid}::${expiryHex}`)).slice(0, 16);
+              if (sig !== expectedSig) return { valid: false };
+
+              const nowTs = Math.floor(Date.now() / 1000);
+              if (nowTs > expiryTs) return { valid: false, expired: true };
+              return { valid: true, daysLeft: Math.ceil((expiryTs - nowTs) / 86400) };
+            }
+
+            window.addEventListener("DOMContentLoaded", async () => {
+              const hwid = await getDeviceId();
+              const trialStorageKey = "prgl_tstart_" + hwid;
+              let firstRun = localStorage.getItem(trialStorageKey);
+              if (!firstRun) {
+                firstRun = Math.floor(Date.now() / 1000).toString();
+                localStorage.setItem(trialStorageKey, firstRun);
+              }
+
+              const savedKey = localStorage.getItem("prgl_lic_" + hwid);
+              const licStatus = await verifyLicense(savedKey, hwid);
+
+              const nowTs = Math.floor(Date.now() / 1000);
+              const elapsedDays = (nowTs - parseInt(firstRun, 10)) / 86400;
+              const trialLeft = Math.max(0, Math.ceil(TRIAL_DAYS - elapsedDays));
+
+              const badge = document.createElement("div");
+              badge.style.cssText = "position:fixed; bottom:10px; right:10px; background:#0f172a; color:#38bdf8; border:1px solid #334155; padding:6px 12px; border-radius:6px; font-size:11px; font-family:sans-serif; z-index:99998; cursor:pointer; opacity:0.9;";
+              badge.innerText = licStatus.valid ? `Lisanslı (${licStatus.daysLeft > 30000 ? 'Sınırsız' : licStatus.daysLeft + ' gün'})` : `Deneme Sürümü: ${trialLeft} Gün Kaldı (Lisansla)`;
+              badge.onclick = () => showModal(true);
+              document.body.appendChild(badge);
+
+              function showModal(closable) {
+                if (document.getElementById("prgl-lock-modal")) return;
+                const overlay = document.createElement("div");
+                overlay.id = "prgl-lock-modal";
+                overlay.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.96); color:#f8fafc; z-index:999999; display:flex; align-items:center; justify-content:center; font-family:sans-serif;";
+                overlay.innerHTML = `
+                  <div style="background:#1e293b; padding:28px; border-radius:12px; width:410px; border:1px solid #334155; box-shadow:0 25px 50px rgba(0,0,0,0.6);">
+                    <h2 style="margin:0 0 8px; color:#38bdf8; font-size:19px;">Pergel CAD-GIS Lisans Aktivasyonu</h2>
+                    <p style="margin:0 0 16px; color:#94a3b8; font-size:13px;">${closable ? 'Cihaz kodunuzu bize ileterek aldığınız lisans anahtarını aşağıya girin.' : '10 günlük ücretsiz deneme süreniz doldu. Devam etmek için cihaz kodunuzu bize iletip lisans anahtarı alın.'}</p>
+                    <div style="background:#0f172a; padding:10px 12px; border-radius:6px; border:1px dashed #475569; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+                      <span style="font-size:12px; color:#94a3b8;">Cihaz Kodu:</span>
+                      <strong style="font-family:monospace; color:#4ade80; font-size:14px;">${hwid}</strong>
+                      <button id="prgl-copy-hwid" style="background:#334155; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Kopyala</button>
+                    </div>
+                    <input id="prgl-key-in" type="text" placeholder="KEY-XXXXXXXX-XXXX-XXXX-XXXX-XXXX" style="width:100%; box-sizing:border-box; padding:11px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; font-family:monospace; font-size:13px; margin-bottom:12px;">
+                    <div style="display:flex; gap:8px;">
+                      <button id="prgl-activate-btn" style="flex:1; padding:11px; background:#0284c7; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">Lisansı Etkinleştir</button>
+                      ${closable ? '<button id="prgl-close-btn" style="padding:11px 16px; background:#334155; color:#cbd5e1; border:none; border-radius:6px; cursor:pointer;">Kapat</button>' : ''}
+                    </div>
+                    <p id="prgl-err-txt" style="margin:10px 0 0; font-size:12px; color:#f87171; display:none;"></p>
+                  </div>
+                `;
+                document.body.appendChild(overlay);
+                document.getElementById("prgl-copy-hwid").onclick = () => {
+                  navigator.clipboard.writeText(hwid);
+                  document.getElementById("prgl-copy-hwid").innerText = "Kopyalandı!";
+                };
+                if (closable) {
+                  document.getElementById("prgl-close-btn").onclick = () => overlay.remove();
+                }
+                document.getElementById("prgl-activate-btn").onclick = async () => {
+                  const val = document.getElementById("prgl-key-in").value.trim().toUpperCase();
+                  const res = await verifyLicense(val, hwid);
+                  const err = document.getElementById("prgl-err-txt");
+                  if (res.valid) {
+                    localStorage.setItem("prgl_lic_" + hwid, val);
+                    location.reload();
+                  } else {
+                    err.innerText = res.expired ? "Bu lisans anahtarının kullanım süresi dolmuş!" : "Geçersiz veya başka bir bilgisayara ait lisans anahtarı!";
+                    err.style.display = "block";
+                  }
+                };
+              }
+
