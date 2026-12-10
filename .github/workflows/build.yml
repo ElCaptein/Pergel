@@ -1,4 +1,4 @@
-name: Pergel HWID Lisansli Surum (Win XP - Win 11+)
+name: Pergel HWID Lisansli Surum (Win XP - Win 12)
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   # =========================================================================
-  # 1. ORTAK LISANS VE HWID KORUMA SCRIPTINI HAZIRLA (XP'den Win11+'a Uyumlu)
+  # 1. ORTAK LISANS VE HWID KORUMA SCRIPTINI HAZIRLA (XP'den Win12'ye Uyumlu)
   # =========================================================================
   prepare-guard:
     runs-on: windows-latest
@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Evrensel (Polyfill Destekli) Lisans Koruma Dosyasi Olustur
+      - name: Evrensel Lisans Koruma Dosyasi Olustur
         shell: pwsh
         run: |
           npm install -g javascript-obfuscator
@@ -34,7 +34,6 @@ jobs:
             var MASTER_SECRET = "PRGL_9823_KONYA_BCN_SECRET_KEY_2026";
             var TRIAL_DAYS = 10;
 
-            // --- Windows XP (Chromium 50) dahil tum surumlerde calisan Saf JS SHA-256 ---
             function utf8Encode(str) {
               var utf8 = unescape(encodeURIComponent(str));
               var arr = [];
@@ -138,7 +137,6 @@ jobs:
               });
             }
 
-            // --- Tauri, Electron veya NW.js uzerinden MachineGuid Okuma ---
             function getDeviceId(callback) {
               var done = false;
               function finish(rawGuid) {
@@ -152,7 +150,6 @@ jobs:
                 callback("PRGL-" + hash.slice(0, 4) + "-" + hash.slice(4, 8));
               }
 
-              // 1. Tauri v2
               try {
                 if (window.__TAURI__ && window.__TAURI__.core) {
                   window.__TAURI__.core.invoke("get_machine_guid").then(finish).catch(function() { finish(""); });
@@ -160,7 +157,6 @@ jobs:
                 }
               } catch (e) {}
 
-              // 2. Electron (Preload Bridge)
               try {
                 if (window.electronAPI && typeof window.electronAPI.getMachineGuid === "function") {
                   window.electronAPI.getMachineGuid().then(finish).catch(function() { finish(""); });
@@ -168,7 +164,6 @@ jobs:
                 }
               } catch (e) {}
 
-              // 3. NW.js (Node.js entegre ortam - Windows XP / Vista)
               try {
                 if (typeof require === "function") {
                   var exec = require("child_process").exec;
@@ -296,7 +291,6 @@ jobs:
           Set-Content -Path "guard.raw.js" -Value $guardJs -Encoding UTF8
           javascript-obfuscator guard.raw.js --output dist-web/license-guard.js --compact true --control-flow-flattening true --string-array true --target browser
 
-          # index.html icine license-guard.js enjekte et
           $html = Get-Content -Path "dist-web/index.html" -Raw -Encoding UTF8
           if ($html -match "</head>") {
             $html = $html -replace "</head>", '<script src="license-guard.js"></script></head>'
@@ -305,16 +299,16 @@ jobs:
           }
           Set-Content -Path "dist-web/index.html" -Value $html -Encoding UTF8
 
-      - name: Hazirlanan web dosyalarini yukle
+      - name: Web paketini kaydet
         uses: actions/upload-artifact@v4
         with:
           name: pergel-web-bundle
           path: dist-web/
 
   # =========================================================================
-  # 2. WINDOWS 10 / 11 / 12+ SURUMU (TAURI v2 - 64-BIT)
+  # 2. EXE #1: WINDOWS 10 / 11 / 12+ SURUMU (TAURI v2 - 64-BIT)
   # =========================================================================
-  build-win10-11:
+  build-win10-11-12:
     needs: prepare-guard
     runs-on: windows-latest
     steps:
@@ -329,7 +323,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Tauri v2 derle (Windows 10/11/12+)
+      - name: Tauri v2 derle (Windows 10/11/12)
         shell: pwsh
         run: |
           npx create-tauri-app@latest pergel-tauri --template vanilla --manager npm --identifier com.pergel.cadgis --yes
@@ -372,17 +366,17 @@ jobs:
           npm install
           npm run tauri build
 
-          New-Item -ItemType Directory -Force -Path "../release-out" | Out-Null
-          Copy-Item "src-tauri/target/release/bundle/nsis/*.exe" "../release-out/Pergel-CADGIS-Win10-11-12-x64-Setup.exe" -ErrorAction SilentlyContinue
-          Copy-Item "src-tauri/target/release/bundle/msi/*.msi" "../release-out/Pergel-CADGIS-Win10-11-12-x64.msi" -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path "../out-win10" | Out-Null
+          Copy-Item "src-tauri/target/release/bundle/nsis/*.exe" "../out-win10/Pergel-CADGIS-Win10-11-12-x64-Setup.exe"
 
-      - uses: actions/upload-artifact@v4
+      - name: EXE 1 Yukle (Win 10/11/12)
+        uses: actions/upload-artifact@v4
         with:
-          name: release-win10-11
-          path: release-out/
+          name: 1-Pergel-Win10-11-12-Setup
+          path: out-win10/Pergel-CADGIS-Win10-11-12-x64-Setup.exe
 
   # =========================================================================
-  # 3. WINDOWS 7 / 8 / 8.1 SURUMU (ELECTRON v22.3.27 - 32-BIT & 64-BIT)
+  # 3. EXE #2: WINDOWS 7 / 8 / 8.1 SURUMU (ELECTRON v22 - 32 & 64-BIT TEK EXE)
   # =========================================================================
   build-win7-8:
     needs: prepare-guard
@@ -397,7 +391,7 @@ jobs:
         with:
           node-version: 18
 
-      - name: Electron 22 (Win7 Destekli Son Surum) ile Derle
+      - name: Electron 22 derle (Windows 7/8 x64 & x86)
         shell: pwsh
         run: |
           cd pergel-win7
@@ -424,4 +418,149 @@ jobs:
               "nsis": {
                 "oneClick": false,
                 "allowToChangeInstallationDirectory": true,
-                "arti
+                "artifactName": "Pergel-CADGIS-Win7-8-Setup.${ext}"
+              }
+            }
+          }
+          '@
+          Set-Content -Path "package.json" -Value $pkg -Encoding UTF8
+
+          $mainJs = @'
+          const { app, BrowserWindow, ipcMain } = require("electron");
+          const { exec } = require("child_process");
+          const path = require("path");
+
+          ipcMain.handle("get-machine-guid", () => {
+            return new Promise((resolve) => {
+              exec('reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid', (err, stdout) => {
+                if (!err && stdout) {
+                  const line = stdout.split(/\r?\n/).find(l => l.includes("MachineGuid"));
+                  if (line) return resolve(line.trim().split(/\s+/).pop());
+                }
+                resolve("FALLBACK-GUID-2026");
+              });
+            });
+          });
+
+          app.whenReady().then(() => {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 800,
+              autoHideMenuBar: true,
+              webPreferences: {
+                preload: path.join(__dirname, "preload.js"),
+                contextIsolation: true,
+                nodeIntegration: false
+              }
+            });
+            win.loadFile(path.join(__dirname, "app/index.html"));
+          });
+          '@
+          Set-Content -Path "main.js" -Value $mainJs -Encoding UTF8
+
+          $preloadJs = @'
+          const { contextBridge, ipcRenderer } = require("electron");
+          contextBridge.exposeInMainWorld("electronAPI", {
+            getMachineGuid: () => ipcRenderer.invoke("get-machine-guid")
+          });
+          '@
+          Set-Content -Path "preload.js" -Value $preloadJs -Encoding UTF8
+
+          npm install
+          npm run pack
+
+      - name: EXE 2 Yukle (Win 7/8 x64 & x86)
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2-Pergel-Win7-8-Setup
+          path: pergel-win7/dist/Pergel-CADGIS-Win7-8-Setup.exe
+
+  # =========================================================================
+  # 4. EXE #3: WINDOWS XP / VISTA SURUMU (NW.js v0.14.7 + INNO SETUP EXE)
+  # =========================================================================
+  build-winxp:
+    needs: prepare-guard
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pergel-web-bundle
+          path: pergel-xp/
+
+      - name: NW.js 0.14.7 Kurulum EXE Olustur (Windows XP/Vista)
+        shell: pwsh
+        run: |
+          $nwPkg = @'
+          {
+            "name": "pergel-cadgis",
+            "main": "index.html",
+            "window": {
+              "title": "Pergel CAD-GIS",
+              "width": 1280,
+              "height": 800
+            }
+          }
+          '@
+          Set-Content -Path "pergel-xp/package.json" -Value $nwPkg -Encoding UTF8
+
+          Invoke-WebRequest -Uri "https://dl.nwjs.io/v0.14.7/nwjs-v0.14.7-win-ia32.zip" -OutFile "nwjs-xp.zip"
+          Expand-Archive -Path "nwjs-xp.zip" -DestinationPath "nwjs-extracted"
+          $nwDir = Get-ChildItem -Path "nwjs-extracted" -Directory | Select-Object -First 1
+
+          Compress-Archive -Path "pergel-xp/*" -DestinationPath "app.nw"
+          cmd /c copy /b "$($nwDir.FullName)\nw.exe"+app.nw "$($nwDir.FullName)\Pergel-CADGIS.exe"
+          Remove-Item "app.nw"
+          Remove-Item "$($nwDir.FullName)\nw.exe"
+
+          # Windows runner uzerinde hazir bulunan Inno Setup ile XP uyumlu Setup.exe derle
+          New-Item -ItemType Directory -Force -Path "out-xp" | Out-Null
+          $iss = @"
+          [Setup]
+          AppName=Pergel CAD-GIS
+          AppVersion=1.0.0
+          DefaultDirName={pf}\Pergel CAD-GIS
+          DefaultGroupName=Pergel CAD-GIS
+          OutputDir=out-xp
+          OutputBaseFilename=Pergel-CADGIS-WinXP-Vista-Setup
+          Compression=lzma
+          SolidCompression=yes
+          MinVersion=5.1.2600
+
+          [Files]
+          Source: "$($nwDir.FullName)\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\Pergel CAD-GIS"; Filename: "{app}\Pergel-CADGIS.exe"
+          Name: "{commondesktop}\Pergel CAD-GIS"; Filename: "{app}\Pergel-CADGIS.exe"
+
+          [Run]
+          Filename: "{app}\Pergel-CADGIS.exe"; Description: "Pergel CAD-GIS Baslat"; Flags: nowait postinstall skipifsilent
+          "@
+          Set-Content -Path "xp-setup.iss" -Value $iss -Encoding UTF8
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "xp-setup.iss"
+
+      - name: EXE 3 Yukle (Win XP/Vista)
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3-Pergel-WinXP-Vista-Setup
+          path: out-xp/Pergel-CADGIS-WinXP-Vista-Setup.exe
+
+  # =========================================================================
+  # 5. 3 EXE DOSYASINI GITHUB RELEASE OLARAK YAYINLA
+  # =========================================================================
+  publish-release:
+    needs: [build-win10-11-12, build-win7-8, build-winxp]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts/
+
+      - name: GitHub Release Olustur
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            all-artifacts/1-Pergel-Win10-11-12-Setup/*.exe
+            all-artifacts/2-Pergel-Win7-8-Setup/*.exe
+            all-artifacts/3-Pergel-WinXP-Vista-Setup/*.exe
