@@ -1,9 +1,13 @@
-name: Pergel Windows EXE Olustur
+name: Pergel Sifreli Surum ve EXE
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
+    tags:
+      - 'v*' # v1.0.0, v1.0.1 gibi sürüm etiketi bastığında otomatik yayınlar
+  workflow_dispatch: # Actions sekmesinden istediğin zaman manuel de çalıştırabilirsin
+
+permissions:
+  contents: write # Releases sayfasına otomatik .exe yüklemek için gerekli izin
 
 jobs:
   build-windows:
@@ -11,25 +15,54 @@ jobs:
 
     steps:
       - name: Kodlari cek
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Node.js kur
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Rust kur
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Tauri yapisini kur ve index.html dosyasini yerlestir
+      - name: Surum numarasini belirle
+        id: get_version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -match "refs/tags/v(.*)") {
+            $ver = $matches[1]
+          } else {
+            $ver = "1.0.0"
+          }
+          echo "VERSION=$ver" >> $env:GITHUB_ENV
+
+      - name: Tauri yapisini kur ve kodlari sifrele (Obfuscate)
         shell: pwsh
         run: |
           npx create-tauri-app@latest pergel-app --template vanilla --manager npm --identifier com.pergel.cadgis --yes
-          Copy-Item -Path "index.html" -Destination "pergel-app/src/index.html" -Force
+          npm install -g javascript-obfuscator html-minifier-terser
+          
+          # index.html icindeki <script> bloklarini bulup tek tek sifreleyen PowerShell betigi
+          $html = Get-Content "index.html" -Raw -Encoding UTF8
+          $pattern = '(?s)(<script(?![^>]*\bsrc=)[^>]*>)(.*?)(</script>)'
+          $evaluator = {
+            param($m)
+            $openTag = $m.Groups[1].Value
+            $jsCode = $m.Groups[2].Value
+            $closeTag = $m.Groups[3].Value
+            if ([string]::IsNullOrWhiteSpace($jsCode)) { return $m.Value }
+            Set-Content -Path "temp_raw.js" -Value $jsCode -Encoding UTF8
+            npx javascript-obfuscator temp_raw.js --output temp_obf.js --compact true --control-flow-flattening true --string-array true --string-array-encoding 'base64'
+            $obfCode = Get-Content "temp_obf.js" -Raw -Encoding UTF8
+            return "$openTag`n$obfCode`n$closeTag"
+          }
+          $obfuscatedHtml = [regex]::Replace($html, $pattern, $evaluator)
+          Set-Content -Path "pergel-app/src/index.html" -Value $obfuscatedHtml -Encoding UTF8
+          
           Remove-Item -Path "pergel-app/src/main.js" -ErrorAction SilentlyContinue
           Remove-Item -Path "pergel-app/src/styles.css" -ErrorAction SilentlyContinue
 
-      - name: Uygulama Ikoni ve Pencere Ayarlarini Yap
+      - name: Ikon, Surum ve Pencere Ayarlarini Yap
         working-directory: pergel-app
         shell: pwsh
         run: |
@@ -40,7 +73,8 @@ jobs:
           $confPath = "src-tauri/tauri.conf.json"
           $json = Get-Content $confPath -Raw | ConvertFrom-Json
           $json.productName = "Pergel CAD-GIS"
-          $json.app.windows[0].title = "Pergel CAD-GIS - Muhendislik ve Harita Cozumleri"
+          $json.version = $env:VERSION
+          $json.app.windows[0].title = "Pergel CAD-GIS v$($env:VERSION)"
           $json.app.windows[0].width = 1366
           $json.app.windows[0].height = 768
           $json.app.windows[0] | Add-Member -NotePropertyName "maximized" -NotePropertyValue $true -Force
@@ -50,9 +84,16 @@ jobs:
         working-directory: pergel-app
         run: npm run tauri build
 
-      - name: Olusan EXE dosyasini yukle
+      - name: GitHub Releases Sayfasinda Yayinla
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: pergel-app/src-tauri/target/release/bundle/nsis/*.exe
+          name: Pergel CAD-GIS v${{ env.VERSION }}
+          body: "Pergel CAD-GIS v${{ env.VERSION }} Windows kurulum dosyası (kod korumalı sürüm)."
+
+      - name: Artifacts Olarak da Kaydet
         uses: actions/upload-artifact@v4
         with:
-          name: Pergel-Windows-Setup
+          name: Pergel-CAD-GIS-v${{ env.VERSION }}-Setup
           path: pergel-app/src-tauri/target/release/bundle/nsis/*.exe
-          
