@@ -24,20 +24,35 @@ jobs:
       - name: Tauri yapisini kur ve index.html dosyasini yerlestir
         shell: pwsh
         run: |
-          npx create-tauri-app@latest pergel-app --template vanilla --manager npm --identifier com.pergel.app --yes
+          npx create-tauri-app@latest pergel-app --template vanilla --manager npm --identifier com.pergel.cadgis --yes
           Copy-Item -Path "index.html" -Destination "pergel-app/src/index.html" -Force
           Remove-Item -Path "pergel-app/src/main.js" -ErrorAction SilentlyContinue
           Remove-Item -Path "pergel-app/src/styles.css" -ErrorAction SilentlyContinue
 
-      - name: Bagimliliklari yukle ve EXE derle
+      - name: Uygulama Ikoni ve Pencere Ayarlarini Yap
         working-directory: pergel-app
+        shell: pwsh
         run: |
           npm install
-          npm run tauri build
+          if (Test-Path "../icon.png") {
+            npx tauri icon ../icon.png
+          }
+          $confPath = "src-tauri/tauri.conf.json"
+          $json = Get-Content $confPath -Raw | ConvertFrom-Json
+          $json.productName = "Pergel CAD-GIS"
+          $json.app.windows[0].title = "Pergel CAD-GIS - Muhendislik ve Harita Cozumleri"
+          $json.app.windows[0].width = 1366
+          $json.app.windows[0].height = 768
+          $json.app.windows[0].maximized = $true
+          $json | ConvertTo-Json -Depth 10 | Set-Content $confPath
+
+      - name: EXE Derle
+        working-directory: pergel-app
+        run: npm run tauri build
 
       - name: Olusan EXE dosyasini yukle
         uses: actions/upload-artifact@v4
         with:
           name: Pergel-Windows-Setup
           path: pergel-app/src-tauri/target/release/bundle/nsis/*.exe
-          
+
