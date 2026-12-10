@@ -43,7 +43,7 @@ jobs:
           $json.app.windows[0].title = "Pergel CAD-GIS - Muhendislik ve Harita Cozumleri"
           $json.app.windows[0].width = 1366
           $json.app.windows[0].height = 768
-          $json.app.windows[0].maximized = $true
+          $json.app.windows[0] | Add-Member -NotePropertyName "maximized" -NotePropertyValue $true -Force
           $json | ConvertTo-Json -Depth 10 | Set-Content $confPath
 
       - name: EXE Derle
@@ -55,4 +55,4 @@ jobs:
         with:
           name: Pergel-Windows-Setup
           path: pergel-app/src-tauri/target/release/bundle/nsis/*.exe
-
+          
