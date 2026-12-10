@@ -1,0 +1,33 @@
+name: Windows EXE Olustur
+
+on:
+  workflow_dispatch: # GitHub Actions sekmesinden tek tuşla çalıştırmanı sağlar
+  push:
+    branches: [ main ] # main dalına her kod attığında otomatik çalışır
+
+jobs:
+  build-windows:
+    runs-on: windows-latest # GitHub'ın ücretsiz sanal Windows sunucusunu kullanır
+
+    steps:
+      - name: Kodlari cek
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Rust kur
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Bagimliliklari yukle ve EXE derle
+        run: |
+          npm install
+          npm run tauri build
+
+      - name: Olusan EXE dosyasini yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-Kurulum-Dosyasi
+          path: src-tauri/target/release/bundle/nsis/*.exe
