@@ -1,4 +1,4 @@
-name: Pergel HWID Lisansli Surum
+name: Pergel HWID Lisansli Surum (Win XP - Win 11+)
 
 on:
   push:
@@ -10,9 +10,11 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
+  # =========================================================================
+  # 1. ORTAK LISANS VE HWID KORUMA SCRIPTINI HAZIRLA (XP'den Win11+'a Uyumlu)
+  # =========================================================================
+  prepare-guard:
     runs-on: windows-latest
-
     steps:
       - name: Kodlari cek
         uses: actions/checkout@v5
@@ -20,31 +22,328 @@ jobs:
       - name: Node.js kur
         uses: actions/setup-node@v5
         with:
-          node-version: 24
+          node-version: 22
 
-      - name: Rust kur
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Surum numarasini belirle
+      - name: Evrensel (Polyfill Destekli) Lisans Koruma Dosyasi Olustur
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -match "refs/tags/v(.*)") { $ver = $matches[1] } else { $ver = "1.0.0" }
-          echo "VERSION=$ver" >> $env:GITHUB_ENV
-
-      - name: Tauri yapisini kur ve Gercek Donanim Kimligi (HWID) + Lisans sistemini ekle
-        shell: pwsh
-        run: |
-          npx create-tauri-app@latest pergel-app --template vanilla --manager npm --identifier com.pergel.cadgis --yes
           npm install -g javascript-obfuscator
 
-          # 1. Rust tarafina Windows gercek donanim kimligini (MachineGuid) okuyan komut ekle
+          $guardJs = @'
+          (function() {
+            var MASTER_SECRET = "PRGL_9823_KONYA_BCN_SECRET_KEY_2026";
+            var TRIAL_DAYS = 10;
+
+            // --- Windows XP (Chromium 50) dahil tum surumlerde calisan Saf JS SHA-256 ---
+            function utf8Encode(str) {
+              var utf8 = unescape(encodeURIComponent(str));
+              var arr = [];
+              for (var i = 0; i < utf8.length; i++) arr.push(utf8.charCodeAt(i));
+              return arr;
+            }
+
+            function sha256Bytes(asciiBytes) {
+              var mathPow = Math.pow;
+              var maxWord = mathPow(2, 32);
+              var i, j, result = [];
+              var words = [], asciiBitLength = asciiBytes.length * 8;
+              var hash = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+              var k = [
+                0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+                0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+                0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+                0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+                0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+                0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+                0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+                0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+              ];
+              var bytes = asciiBytes.slice(0);
+              bytes.push(0x80);
+              while ((bytes.length % 64) !== 56) bytes.push(0x00);
+              for (i = 0; i < bytes.length; i++) {
+                j = bytes[i];
+                words[i >> 2] |= j << ((3 - i) % 4) * 8;
+              }
+              words[words.length] = ((asciiBitLength / maxWord) | 0);
+              words[words.length] = (asciiBitLength | 0);
+
+              function rightRotate(value, amount) {
+                return (value >>> amount) | (value << (32 - amount));
+              }
+
+              for (j = 0; j < words.length;) {
+                var w = words.slice(j, j += 16);
+                var oldHash = hash.slice(0);
+                for (i = 0; i < 64; i++) {
+                  var w15 = w[i - 15], w2 = w[i - 2];
+                  var a = hash[0], e = hash[4];
+                  var temp1 = hash[7]
+                    + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                    + ((e & hash[5]) ^ ((~e) & hash[6]))
+                    + k[i]
+                    + (w[i] = (i < 16) ? w[i] : (
+                        w[i - 16]
+                        + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                        + w[i - 7]
+                        + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                      ) | 0
+                    );
+                  var temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                    + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+                  hash = [(temp1 + temp2) | 0].concat(hash);
+                  hash[4] = (hash[4] + temp1) | 0;
+                  hash.pop();
+                }
+                for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+              }
+              for (i = 0; i < 8; i++) {
+                for (j = 3; j + 1; j--) {
+                  result.push((hash[i] >> (j * 8)) & 255);
+                }
+              }
+              return result;
+            }
+
+            function bytesToHex(bytes) {
+              var hex = "";
+              for (var i = 0; i < bytes.length; i++) {
+                var h = bytes[i].toString(16);
+                hex += (h.length === 1 ? "0" + h : h);
+              }
+              return hex.toUpperCase();
+            }
+
+            function sha256Hex(msg) {
+              return bytesToHex(sha256Bytes(utf8Encode(msg)));
+            }
+
+            function hmacSha256Hex(secret, message) {
+              var keyBytes = utf8Encode(secret);
+              if (keyBytes.length > 64) keyBytes = sha256Bytes(keyBytes);
+              while (keyBytes.length < 64) keyBytes.push(0x00);
+              var oKeyPad = [], iKeyPad = [];
+              for (var i = 0; i < 64; i++) {
+                oKeyPad.push(keyBytes[i] ^ 0x5c);
+                iKeyPad.push(keyBytes[i] ^ 0x36);
+              }
+              var innerHash = sha256Bytes(iKeyPad.concat(utf8Encode(message)));
+              return bytesToHex(sha256Bytes(oKeyPad.concat(innerHash)));
+            }
+
+            function generateFallbackUuid() {
+              return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0, v = c === "x" ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+              });
+            }
+
+            // --- Tauri, Electron veya NW.js uzerinden MachineGuid Okuma ---
+            function getDeviceId(callback) {
+              var done = false;
+              function finish(rawGuid) {
+                if (done) return;
+                done = true;
+                if (!rawGuid) {
+                  rawGuid = localStorage.getItem("prgl_fallback_id") || generateFallbackUuid();
+                  localStorage.setItem("prgl_fallback_id", rawGuid);
+                }
+                var hash = sha256Hex("PERGEL_HWID::" + rawGuid);
+                callback("PRGL-" + hash.slice(0, 4) + "-" + hash.slice(4, 8));
+              }
+
+              // 1. Tauri v2
+              try {
+                if (window.__TAURI__ && window.__TAURI__.core) {
+                  window.__TAURI__.core.invoke("get_machine_guid").then(finish).catch(function() { finish(""); });
+                  return;
+                }
+              } catch (e) {}
+
+              // 2. Electron (Preload Bridge)
+              try {
+                if (window.electronAPI && typeof window.electronAPI.getMachineGuid === "function") {
+                  window.electronAPI.getMachineGuid().then(finish).catch(function() { finish(""); });
+                  return;
+                }
+              } catch (e) {}
+
+              // 3. NW.js (Node.js entegre ortam - Windows XP / Vista)
+              try {
+                if (typeof require === "function") {
+                  var exec = require("child_process").exec;
+                  exec('reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid', function(err, stdout) {
+                    if (!err && stdout) {
+                      var lines = stdout.split(/\r?\n/);
+                      for (var i = 0; i < lines.length; i++) {
+                        if (lines[i].indexOf("MachineGuid") !== -1) {
+                          var parts = lines[i].trim().split(/\s+/);
+                          finish(parts[parts.length - 1]);
+                          return;
+                        }
+                      }
+                    }
+                    finish("");
+                  });
+                  return;
+                }
+              } catch (e) {}
+
+              finish("");
+            }
+
+            function verifyLicense(key, hwid) {
+              if (!key) return { valid: false };
+              var parts = key.trim().toUpperCase().split("-");
+              if (parts.length !== 6 || parts[0] !== "KEY") return { valid: false };
+              var expiryHex = parts[1];
+              var sig = parts[2] + parts[3] + parts[4] + parts[5];
+              var expiryTs = parseInt(expiryHex, 16);
+              if (isNaN(expiryTs)) return { valid: false };
+
+              var expectedSig = hmacSha256Hex(MASTER_SECRET, hwid + "::" + expiryHex).slice(0, 16);
+              if (sig !== expectedSig) return { valid: false };
+
+              var nowTs = Math.floor(Date.now() / 1000);
+              if (nowTs > expiryTs) return { valid: false, expired: true };
+              return { valid: true, daysLeft: Math.ceil((expiryTs - nowTs) / 86400) };
+            }
+
+            window.addEventListener("DOMContentLoaded", function() {
+              getDeviceId(function(hwid) {
+                var trialStorageKey = "prgl_tstart_" + hwid;
+                var firstRun = localStorage.getItem(trialStorageKey);
+                if (!firstRun) {
+                  firstRun = Math.floor(Date.now() / 1000).toString();
+                  localStorage.setItem(trialStorageKey, firstRun);
+                }
+
+                var savedKey = localStorage.getItem("prgl_lic_" + hwid);
+                var licStatus = verifyLicense(savedKey, hwid);
+
+                var nowTs = Math.floor(Date.now() / 1000);
+                var elapsedDays = (nowTs - parseInt(firstRun, 10)) / 86400;
+                var trialLeft = Math.max(0, Math.ceil(TRIAL_DAYS - elapsedDays));
+
+                var badge = document.createElement("div");
+                badge.style.cssText = "position:fixed; bottom:10px; right:10px; background:#0f172a; color:#38bdf8; border:1px solid #334155; padding:6px 12px; border-radius:6px; font-size:11px; font-family:sans-serif; z-index:99998; cursor:pointer; opacity:0.9;";
+                badge.innerText = licStatus.valid
+                  ? ("Lisansli (" + (licStatus.daysLeft > 30000 ? "Sinirsiz" : licStatus.daysLeft + " gun") + ")")
+                  : ("Deneme Surumu: " + trialLeft + " Gun Kaldi (Lisansla)");
+                badge.onclick = function() { showModal(true); };
+                document.body.appendChild(badge);
+
+                function showModal(closable) {
+                  if (document.getElementById("prgl-lock-modal")) return;
+                  var overlay = document.createElement("div");
+                  overlay.id = "prgl-lock-modal";
+                  overlay.style.cssText = "position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(2,6,23,0.96); color:#f8fafc; z-index:999999; display:flex; align-items:center; justify-content:center; font-family:sans-serif;";
+                  overlay.innerHTML =
+                    '<div style="background:#1e293b; padding:28px; border-radius:12px; width:410px; border:1px solid #334155; box-shadow:0 25px 50px rgba(0,0,0,0.6);">' +
+                      '<h2 style="margin:0 0 8px; color:#38bdf8; font-size:19px;">Pergel CAD-GIS Lisans Aktivasyonu</h2>' +
+                      '<p style="margin:0 0 16px; color:#94a3b8; font-size:13px;">' + (closable ? 'Cihaz kodunuzu bize ileterek aldiginiz lisans anahtarini asagiya girin.' : '10 gunluk ucretsiz deneme sureniz doldu. Devam etmek icin cihaz kodunuzu bize iletip lisans anahtari alin.') + '</p>' +
+                      '<div style="background:#0f172a; padding:10px 12px; border-radius:6px; border:1px dashed #475569; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">' +
+                        '<span style="font-size:12px; color:#94a3b8;">Cihaz Kodu:</span>' +
+                        '<strong style="font-family:monospace; color:#4ade80; font-size:14px;">' + hwid + '</strong>' +
+                        '<button id="prgl-copy-hwid" style="background:#334155; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Kopyala</button>' +
+                      '</div>' +
+                      '<input id="prgl-key-in" type="text" placeholder="KEY-XXXXXXXX-XXXX-XXXX-XXXX-XXXX" style="width:100%; box-sizing:border-box; padding:11px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; font-family:monospace; font-size:13px; margin-bottom:12px;">' +
+                      '<div style="display:flex; gap:8px;">' +
+                        '<button id="prgl-activate-btn" style="flex:1; padding:11px; background:#0284c7; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">Lisansi Etkinlestir</button>' +
+                        (closable ? '<button id="prgl-close-btn" style="padding:11px 16px; background:#334155; color:#cbd5e1; border:none; border-radius:6px; cursor:pointer;">Kapat</button>' : '') +
+                      '</div>' +
+                      '<p id="prgl-err-txt" style="margin:10px 0 0; font-size:12px; color:#f87171; display:none;"></p>' +
+                    '</div>';
+                  document.body.appendChild(overlay);
+
+                  document.getElementById("prgl-copy-hwid").onclick = function() {
+                    var el = document.createElement("textarea");
+                    el.value = hwid;
+                    document.body.appendChild(el);
+                    el.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(el);
+                    document.getElementById("prgl-copy-hwid").innerText = "Kopyalandi!";
+                  };
+
+                  if (closable) {
+                    document.getElementById("prgl-close-btn").onclick = function() { overlay.remove(); };
+                  }
+
+                  document.getElementById("prgl-activate-btn").onclick = function() {
+                    var val = document.getElementById("prgl-key-in").value.trim().toUpperCase();
+                    var res = verifyLicense(val, hwid);
+                    var err = document.getElementById("prgl-err-txt");
+                    if (res.valid) {
+                      localStorage.setItem("prgl_lic_" + hwid, val);
+                      location.reload();
+                    } else {
+                      err.innerText = res.expired ? "Bu lisans anahtarinin kullanim suresi dolmus!" : "Gecersiz veya baska bir bilgisayara ait lisans anahtari!";
+                      err.style.display = "block";
+                    }
+                  };
+                }
+
+                if (!licStatus.valid && trialLeft <= 0) {
+                  showModal(false);
+                }
+              });
+            });
+          })();
+          '@
+          New-Item -ItemType Directory -Force -Path "dist-web" | Out-Null
+          Copy-Item -Path "index.html" -Destination "dist-web/index.html"
+          Set-Content -Path "guard.raw.js" -Value $guardJs -Encoding UTF8
+          javascript-obfuscator guard.raw.js --output dist-web/license-guard.js --compact true --control-flow-flattening true --string-array true --target browser
+
+          # index.html icine license-guard.js enjekte et
+          $html = Get-Content -Path "dist-web/index.html" -Raw -Encoding UTF8
+          if ($html -match "</head>") {
+            $html = $html -replace "</head>", '<script src="license-guard.js"></script></head>'
+          } else {
+            $html = '<script src="license-guard.js"></script>' + $html
+          }
+          Set-Content -Path "dist-web/index.html" -Value $html -Encoding UTF8
+
+      - name: Hazirlanan web dosyalarini yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: pergel-web-bundle
+          path: dist-web/
+
+  # =========================================================================
+  # 2. WINDOWS 10 / 11 / 12+ SURUMU (TAURI v2 - 64-BIT)
+  # =========================================================================
+  build-win10-11:
+    needs: prepare-guard
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pergel-web-bundle
+          path: dist-web/
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Tauri v2 derle (Windows 10/11/12+)
+        shell: pwsh
+        run: |
+          npx create-tauri-app@latest pergel-tauri --template vanilla --manager npm --identifier com.pergel.cadgis --yes
+          Copy-Item -Path "dist-web/*" -Destination "pergel-tauri/src/" -Recurse -Force
+
           $rustCode = @'
           use std::process::Command;
+          use std::os::windows::process::CommandExt;
 
           #[tauri::command]
           fn get_machine_guid() -> String {
               let output = Command::new("reg")
                   .args(["query", "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"])
+                  .creation_flags(0x08000000)
                   .output();
               if let Ok(out) = output {
                   let stdout = String::from_utf8_lossy(&out.stdout);
@@ -67,121 +366,62 @@ jobs:
                   .expect("error while running tauri application");
           }
           '@
-          Set-Content -Path "pergel-app/src-tauri/src/lib.rs" -Value $rustCode -Encoding UTF8
+          Set-Content -Path "pergel-tauri/src-tauri/src/lib.rs" -Value $rustCode -Encoding UTF8
 
-          # 2. Harici Lisans ve 10 Gunluk Trial Koruma Dosyasi Olustur
-          $guardJs = @'
-          (async function() {
-            const MASTER_SECRET = "PRGL_9823_KONYA_BCN_SECRET_KEY_2026";
-            const TRIAL_DAYS = 10;
+          cd pergel-tauri
+          npm install
+          npm run tauri build
 
-            async function sha256Hex(msg) {
-              const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(msg));
-              return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-            }
+          New-Item -ItemType Directory -Force -Path "../release-out" | Out-Null
+          Copy-Item "src-tauri/target/release/bundle/nsis/*.exe" "../release-out/Pergel-CADGIS-Win10-11-12-x64-Setup.exe" -ErrorAction SilentlyContinue
+          Copy-Item "src-tauri/target/release/bundle/msi/*.msi" "../release-out/Pergel-CADGIS-Win10-11-12-x64.msi" -ErrorAction SilentlyContinue
 
-            async function hmacSha256(secret, message) {
-              const enc = new TextEncoder();
-              const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-              const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-              return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-            }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-win10-11
+          path: release-out/
 
-            async function getDeviceId() {
-              let rawGuid = "";
-              try {
-                if (window.__TAURI__ && window.__TAURI__.core) {
-                  rawGuid = await window.__TAURI__.core.invoke("get_machine_guid");
-                }
-              } catch (e) {}
-              if (!rawGuid) {
-                rawGuid = localStorage.getItem("prgl_fallback_id") || crypto.randomUUID();
-                localStorage.setItem("prgl_fallback_id", rawGuid);
-              }
-              const hash = await sha256Hex("PERGEL_HWID::" + rawGuid);
-              return "PRGL-" + hash.slice(0, 4) + "-" + hash.slice(4, 8);
-            }
+  # =========================================================================
+  # 3. WINDOWS 7 / 8 / 8.1 SURUMU (ELECTRON v22.3.27 - 32-BIT & 64-BIT)
+  # =========================================================================
+  build-win7-8:
+    needs: prepare-guard
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pergel-web-bundle
+          path: pergel-win7/app/
 
-            async function verifyLicense(key, hwid) {
-              if (!key) return { valid: false };
-              const parts = key.trim().toUpperCase().split("-");
-              if (parts.length !== 6 || parts[0] !== "KEY") return { valid: false };
-              const expiryHex = parts[1];
-              const sig = parts[2] + parts[3] + parts[4] + parts[5];
-              const expiryTs = parseInt(expiryHex, 16);
-              if (isNaN(expiryTs)) return { valid: false };
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 18
 
-              const expectedSig = (await hmacSha256(MASTER_SECRET, `${hwid}::${expiryHex}`)).slice(0, 16);
-              if (sig !== expectedSig) return { valid: false };
-
-              const nowTs = Math.floor(Date.now() / 1000);
-              if (nowTs > expiryTs) return { valid: false, expired: true };
-              return { valid: true, daysLeft: Math.ceil((expiryTs - nowTs) / 86400) };
-            }
-
-            window.addEventListener("DOMContentLoaded", async () => {
-              const hwid = await getDeviceId();
-              const trialStorageKey = "prgl_tstart_" + hwid;
-              let firstRun = localStorage.getItem(trialStorageKey);
-              if (!firstRun) {
-                firstRun = Math.floor(Date.now() / 1000).toString();
-                localStorage.setItem(trialStorageKey, firstRun);
-              }
-
-              const savedKey = localStorage.getItem("prgl_lic_" + hwid);
-              const licStatus = await verifyLicense(savedKey, hwid);
-
-              const nowTs = Math.floor(Date.now() / 1000);
-              const elapsedDays = (nowTs - parseInt(firstRun, 10)) / 86400;
-              const trialLeft = Math.max(0, Math.ceil(TRIAL_DAYS - elapsedDays));
-
-              const badge = document.createElement("div");
-              badge.style.cssText = "position:fixed; bottom:10px; right:10px; background:#0f172a; color:#38bdf8; border:1px solid #334155; padding:6px 12px; border-radius:6px; font-size:11px; font-family:sans-serif; z-index:99998; cursor:pointer; opacity:0.9;";
-              badge.innerText = licStatus.valid ? `Lisanslı (${licStatus.daysLeft > 30000 ? 'Sınırsız' : licStatus.daysLeft + ' gün'})` : `Deneme Sürümü: ${trialLeft} Gün Kaldı (Lisansla)`;
-              badge.onclick = () => showModal(true);
-              document.body.appendChild(badge);
-
-              function showModal(closable) {
-                if (document.getElementById("prgl-lock-modal")) return;
-                const overlay = document.createElement("div");
-                overlay.id = "prgl-lock-modal";
-                overlay.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.96); color:#f8fafc; z-index:999999; display:flex; align-items:center; justify-content:center; font-family:sans-serif;";
-                overlay.innerHTML = `
-                  <div style="background:#1e293b; padding:28px; border-radius:12px; width:410px; border:1px solid #334155; box-shadow:0 25px 50px rgba(0,0,0,0.6);">
-                    <h2 style="margin:0 0 8px; color:#38bdf8; font-size:19px;">Pergel CAD-GIS Lisans Aktivasyonu</h2>
-                    <p style="margin:0 0 16px; color:#94a3b8; font-size:13px;">${closable ? 'Cihaz kodunuzu bize ileterek aldığınız lisans anahtarını aşağıya girin.' : '10 günlük ücretsiz deneme süreniz doldu. Devam etmek için cihaz kodunuzu bize iletip lisans anahtarı alın.'}</p>
-                    <div style="background:#0f172a; padding:10px 12px; border-radius:6px; border:1px dashed #475569; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
-                      <span style="font-size:12px; color:#94a3b8;">Cihaz Kodu:</span>
-                      <strong style="font-family:monospace; color:#4ade80; font-size:14px;">${hwid}</strong>
-                      <button id="prgl-copy-hwid" style="background:#334155; color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Kopyala</button>
-                    </div>
-                    <input id="prgl-key-in" type="text" placeholder="KEY-XXXXXXXX-XXXX-XXXX-XXXX-XXXX" style="width:100%; box-sizing:border-box; padding:11px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; font-family:monospace; font-size:13px; margin-bottom:12px;">
-                    <div style="display:flex; gap:8px;">
-                      <button id="prgl-activate-btn" style="flex:1; padding:11px; background:#0284c7; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">Lisansı Etkinleştir</button>
-                      ${closable ? '<button id="prgl-close-btn" style="padding:11px 16px; background:#334155; color:#cbd5e1; border:none; border-radius:6px; cursor:pointer;">Kapat</button>' : ''}
-                    </div>
-                    <p id="prgl-err-txt" style="margin:10px 0 0; font-size:12px; color:#f87171; display:none;"></p>
-                  </div>
-                `;
-                document.body.appendChild(overlay);
-                document.getElementById("prgl-copy-hwid").onclick = () => {
-                  navigator.clipboard.writeText(hwid);
-                  document.getElementById("prgl-copy-hwid").innerText = "Kopyalandı!";
-                };
-                if (closable) {
-                  document.getElementById("prgl-close-btn").onclick = () => overlay.remove();
-                }
-                document.getElementById("prgl-activate-btn").onclick = async () => {
-                  const val = document.getElementById("prgl-key-in").value.trim().toUpperCase();
-                  const res = await verifyLicense(val, hwid);
-                  const err = document.getElementById("prgl-err-txt");
-                  if (res.valid) {
-                    localStorage.setItem("prgl_lic_" + hwid, val);
-                    location.reload();
-                  } else {
-                    err.innerText = res.expired ? "Bu lisans anahtarının kullanım süresi dolmuş!" : "Geçersiz veya başka bir bilgisayara ait lisans anahtarı!";
-                    err.style.display = "block";
-                  }
-                };
-              }
-
+      - name: Electron 22 (Win7 Destekli Son Surum) ile Derle
+        shell: pwsh
+        run: |
+          cd pergel-win7
+          $pkg = @'
+          {
+            "name": "pergel-cadgis",
+            "version": "1.0.0",
+            "main": "main.js",
+            "scripts": {
+              "pack": "electron-builder --win nsis --x64 --ia32"
+            },
+            "devDependencies": {
+              "electron": "22.3.27",
+              "electron-builder": "24.13.3"
+            },
+            "build": {
+              "appId": "com.pergel.cadgis",
+              "productName": "Pergel CAD-GIS",
+              "win": {
+                "target": [
+                  { "target": "nsis", "arch": ["x64", "ia32"] }
+                ]
+              },
+              "nsis": {
+                "oneClick": false,
+                "allowToChangeInstallationDirectory": true,
+                "arti
